@@ -114,7 +114,7 @@ A.views.home = () => {
   const pct = Math.max(0, Math.min(1, day / PROGRAM_DAYS));
   const phs = C.phases(s);
   const pb = phs.map(ph => { const len = ph.to - ph.from + 1; const done = Math.max(0, Math.min(1, (day - ph.from + 1) / len)); return '<div style="flex:' + len + '" title="' + esc(ph.name) + '"><i style="transform:scaleX(' + done + ')"></i></div>'; }).join('');
-  const wt = C.waterTarget(d, s), wm = C.waterMl(d);
+  const wt = C.waterTarget(d, s), wm = C.waterMl(d), kt = C.kcalRange(d, s).target;
   const rec = C.recovery(d);
   const wk = C.weekData(C.weekStart(d));
   const waist = C.latestMeasure('waist'), belly = C.latestMeasure('belly');
@@ -155,7 +155,7 @@ A.views.home = () => {
       <div class="card">
         <div class="card-h"><h3>Daily targets</h3><button class="btn sm ghost" data-act="go" data-v="food">Food log ›</button></div>
         <div class="rings">
-          <div>${U.ring(ft.kcal / s.kcal, 96, 9, 'var(--lime)', '<b class="num">' + U.n0(Math.max(0, s.kcal - ft.kcal)) + '</b>', 'kcal left')}<div class="ringlbl">${U.n0(ft.kcal)} / ${s.kcal}</div></div>
+          <div>${U.ring(ft.kcal / kt, 96, 9, 'var(--lime)', '<b class="num">' + U.n0(Math.max(0, kt - ft.kcal)) + '</b>', 'kcal left')}<div class="ringlbl">${U.n0(ft.kcal)} / ${kt.toLocaleString()}</div></div>
           <div>${U.ring(ft.p / s.protein, 96, 9, 'var(--teal)', '<b class="num">' + U.n0(ft.p) + 'g</b>', 'protein')}<div class="ringlbl">target ${s.protein} g</div></div>
           <div>${U.ring(wm / wt, 96, 9, 'var(--blue)', '<b class="num">' + (wm / 1000).toFixed(1) + 'L</b>', 'water')}<div class="ringlbl">target ${(wt / 1000).toFixed(1)} L</div></div>
         </div>
@@ -180,6 +180,7 @@ A.views.home = () => {
     ${kpi('Consistency streak', st.streak, 'days', 'Best ' + st.bestStreak + ' · ≥60% checklist', 'lime')}
   </div>
 
+  ${homeCheat(d)}
   <div class="grid lg-2" style="margin-top:14px">
     <div class="card">
       <div class="card-h"><h3>This week · ${C.fmt(wk.ws)} – ${C.fmt(wk.we)}</h3></div>
@@ -211,6 +212,32 @@ A.views.home = () => {
     ${p.rt ? '<div class="btns" style="margin-top:12px"><button class="btn pri" data-act="go" data-v="train">' + (C.rtDone(d) ? 'View ' : 'Start ') + esc(SESSION_NAMES[p.rt]) + ' session</button><button class="btn" data-act="cardioForm" data-k="treadmill">Log treadmill</button></div>' : '<div class="btns" style="margin-top:12px">' + (p.rest ? '<button class="btn pri" data-act="go" data-v="review">Open weekly review</button>' : '<button class="btn" data-act="cardioForm" data-k="treadmill">Log treadmill</button>') + (p.swim ? '<button class="btn" data-act="cardioForm" data-k="swim">Log swim</button>' : '') + '</div>'}
   </div>`;
 };
+function homeCheat(d) {
+  const c = C.cheat(d); if (!c.on) return '';
+  const s = C.S(), planned = Math.min(c.cap, c.cycleDays * s.cheatBank);
+  if (c.today) return `<div class="card" style="margin-top:14px;border-color:rgba(255,181,71,.45);background:linear-gradient(135deg,rgba(255,181,71,.10),var(--s1) 60%)">
+    <div class="card-h"><h3>🍽 Cheat meal day</h3><span class="chip amber">Budget ${c.dayTarget.toLocaleString()} kcal</span></div>
+    <div class="grid g3" style="gap:8px">${mini('Day budget', c.dayTarget.toLocaleString())}${mini('Eaten so far', c.eaten.toLocaleString())}${mini(c.left >= 0 ? 'Left today' : 'Over budget', Math.abs(c.left).toLocaleString())}</div>
+    <div class="barrow" style="margin-top:10px"><span class="lbl">Used</span>${U.bar(c.eaten / c.dayTarget, c.left < 0 ? 'red' : 'amber')}<span class="small num">${Math.round(c.eaten / c.dayTarget * 100)}%</span></div>
+    <div class="small muted" style="margin-top:8px">Normal-day base ${c.base.toLocaleString()} + ${c.bank.toLocaleString()} kcal banked over the last ${c.cycleDays} days. Staying within this keeps your fortnightly deficit intact. Keep protein near ${s.protein} g; go easy on salt (BP, water weight).</div>
+    <div class="btns" style="margin-top:10px"><button class="btn pri" data-act="addfood" data-meal="Cheat meal">+ Log cheat meal</button></div></div>`;
+  const near = c.daysTo <= 3;
+  return `<div class="card" style="margin-top:14px${near ? ';border-color:rgba(255,181,71,.45)' : ''}"><div class="card-h"><h3>Next cheat meal</h3><span class="chip ${near ? 'amber' : ''}">${esc(C.fmt(c.next, { weekday: 'short', day: 'numeric', month: 'short' }))} · in ${c.daysTo} day${c.daysTo === 1 ? '' : 's'}</span></div>
+    <div class="barrow"><span class="lbl">Banked</span>${U.bar(c.bankSoFar / planned, 'amber')}<span class="small num">${c.bankSoFar.toLocaleString()} / ~${planned.toLocaleString()} kcal</span></div>
+    <div class="kpi" style="margin-top:10px"><div class="l">${near ? 'Free calories for your cheat meal' : 'Projected cheat-meal allowance'}</div><div class="v num">≈ ${c.mealBudget.toLocaleString()}<small>kcal</small></div>
+    <div class="d dim">Cheat-day total ${c.dayTarget.toLocaleString()} (base ${c.base.toLocaleString()} + ~${c.bank.toLocaleString()} banked) − your usual other meals ~${c.usualOther.toLocaleString()}. Assumes you stay on ${s.kcal.toLocaleString()} kcal until then.</div></div>
+    ${c.logged < diffDone(c) ? '<div class="tiny dim" style="margin-top:6px">Only logged days bank calories — unlogged days count as zero.</div>' : ''}</div>`;
+}
+function diffDone(c) { return Math.max(0, c.cycleDays - c.daysTo); }
+function homeWatch(d) {
+  if (typeof HK === 'undefined') return '';
+  const m = HK.dayAll(d), ws = HK.workouts(), last = ws.filter(w => w.date <= d).slice(-1)[0], s = C.S();
+  if (!HK.lastReceived()) return '<div class="card" style="margin-top:14px"><div class="card-h"><h3>Apple Watch</h3><button class="btn sm" data-act="go" data-v="health">Connect ›</button></div><div class="small muted">Connect Apple Health to bring in steps, active calories, workouts, heart rate and sleep automatically.</div></div>';
+  return `<div class="card" style="margin-top:14px"><div class="card-h"><h3>Apple Watch · ${esc(d === C.today() ? 'today' : C.fmt(d))}</h3><button class="btn sm ghost" data-act="go" data-v="health">Details ›</button></div>
+    <div class="grid g4" style="gap:8px">${mini('Steps', m.steps ? U.n0(m.steps.v) : '—')}${mini('Active kcal', m.active ? U.n0(m.active.v) : '—')}${mini('Exercise min', m.exercise ? U.n0(m.exercise.v) : '—')}${mini('Resting HR', m.rhr ? U.n0(m.rhr.v) : '—')}</div>
+    ${m.steps ? '<div class="barrow" style="margin-top:10px"><span class="lbl">Steps</span>' + U.bar(m.steps.v / s.steps, 'teal') + '<span class="small num">' + U.n0(m.steps.v) + ' / ' + s.steps.toLocaleString() + '</span></div>' : ''}
+    ${last ? '<div class="small muted" style="margin-top:8px">Latest workout: <b>' + esc(last.name) + '</b> · ' + C.fmt(last.date) + ' ' + esc(last.start ? last.start.time : '') + ' · ' + U.n0(last.durMin) + ' min' + (last.kcal != null ? ' · ' + U.n0(last.kcal) + ' kcal' : '') + (last.avgHR ? ' · avg ' + U.n0(last.avgHR) + ' bpm' : '') + '</div>' : ''}</div>`;
+}
 function kpi(l, v, unit, d, cls) { return '<div class="card kpi"><div class="l">' + esc(l) + '</div><div class="v num ' + (cls || '') + '">' + v + '<small>' + esc(unit || '') + '</small></div><div class="d dim">' + esc(d || '') + '</div></div>'; }
 function mini(l, v) { return '<div style="background:var(--bg2);border-radius:12px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800" class="num">' + v + '</div><div class="tiny dim" style="text-transform:uppercase;letter-spacing:.05em;font-weight:650">' + esc(l) + '</div></div>'; }
 A.kpi = kpi; A.mini = mini;
@@ -256,7 +283,8 @@ Object.assign(A.acts, {
 });
 
 /* ================= FOOD ================= */
-const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
+const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snacks', 'Cheat meal'];
+const mealsFor = date => C.isCheatDay(date) || C.foods(date).some(r => r.data.meal === 'Cheat meal') ? MEALS : MEALS.slice(0, 4);
 function foodLib() {
   const seed = FOOD_SEED.map((f, i) => ({ id: 'seed:' + i, name: f[0], per100: { kcal: f[1], p: f[2], c: f[3], f: f[4], fib: f[5], caf: f[8] || 0 }, servingG: f[6], servingLabel: f[7], src: 'Estimate (USDA-based)', est: true }));
   const mine = Store.list('myfood').map(r => Object.assign({ id: r.id, mine: true }, r.data));
@@ -275,9 +303,11 @@ A.views.food = () => {
   return '<div class="section" style="margin-top:0"><h2>Nutrition</h2><span class="dim small">' + esc(C.fmtLong(A.date)) + '</span></div>' + tabs('food', [['today', 'Log'], ['history', 'History'], ['myfoods', 'My foods & meals']], 'today') + (t === 'history' ? foodHistory() : t === 'myfoods' ? myFoodsView() : foodToday());
 };
 function foodToday() {
-  const s = C.S(), ft = C.foodTotals(A.date), items = C.foods(A.date), wt = C.waterTarget(A.date, s), wm = C.waterMl(A.date), caf = C.caffeine(A.date);
+  const s0 = C.S(), kr = C.kcalRange(A.date, s0), s = Object.assign({}, s0, { kcal: kr.target }), ft = C.foodTotals(A.date), items = C.foods(A.date), wt = C.waterTarget(A.date, s), wm = C.waterMl(A.date), caf = C.caffeine(A.date);
   const rem = (v, t) => Math.round(t - v);
-  return `<div class="grid lg-2">
+  const ch = C.cheat(A.date);
+  const cheatNote = !ch.on ? '' : ch.today ? `<div class="note warn" style="margin-bottom:14px">🍽 <b>Cheat meal day.</b> Today\u2019s budget is <b>${ch.dayTarget.toLocaleString()} kcal</b> (base ${ch.base.toLocaleString()} + ${ch.bank.toLocaleString()} banked). ${ch.left >= 0 ? ch.left.toLocaleString() + ' kcal left.' : Math.abs(ch.left).toLocaleString() + ' kcal over — that only trims this fortnight\u2019s deficit; tomorrow is a normal day.'} Log it under “Cheat meal”.</div>` : ch.daysTo <= 3 ? `<div class="note" style="margin-bottom:14px">Cheat meal ${ch.daysTo === 1 ? 'tomorrow' : 'in ' + ch.daysTo + ' days'} (${C.fmt(ch.next, { weekday: 'short', day: 'numeric', month: 'short' })}): about <b>${ch.mealBudget.toLocaleString()} kcal</b> free for it if you stay on target until then. Banked so far: ${ch.bankSoFar.toLocaleString()} kcal.</div>` : '';
+  return cheatNote + `<div class="grid lg-2">
     <div class="card">
       <div class="rings">
         <div>${U.ring(ft.kcal / s.kcal, 108, 10, 'var(--lime)', '<b class="num">' + U.n0(ft.kcal) + '</b>', 'of ' + s.kcal)}<div class="ringlbl">${rem(ft.kcal, s.kcal) >= 0 ? U.n0(rem(ft.kcal, s.kcal)) + ' kcal left' : U.n0(-rem(ft.kcal, s.kcal)) + ' kcal over'}</div></div>
@@ -296,7 +326,7 @@ function foodToday() {
     </div>
   </div>
   <div class="card" style="margin-top:14px">
-    ${MEALS.map(m => { const its = items.filter(i => i.data.meal === m); const k = its.reduce((a, i) => a + (+i.data.kcal || 0), 0), pr = its.reduce((a, i) => a + (+i.data.p || 0), 0);
+    ${mealsFor(A.date).map(m => { const its = items.filter(i => i.data.meal === m); const k = its.reduce((a, i) => a + (+i.data.kcal || 0), 0), pr = its.reduce((a, i) => a + (+i.data.p || 0), 0);
       return `<div class="meal"><div class="meal-h"><div><b>${m}</b> <span class="small dim num">${its.length ? U.n0(k) + ' kcal · ' + U.n0(pr) + ' g P' : ''}</span></div><div class="btns">${its.length ? '<button class="btn sm ghost" data-act="saveTpl" data-meal="' + m + '">Save as meal</button>' : ''}<button class="btn sm" data-act="addfood" data-meal="${m}">+ Add</button></div></div>
       ${its.map(i => `<div class="fitem" data-act="editfood" data-id="${i.id}"><div class="grow"><div class="n">${esc(i.data.name)}${i.data.est ? '<span class="est">EST</span>' : ''}</div><div class="m num">${U.n0(i.data.grams)} g · P ${U.n1(i.data.p)} · C ${U.n1(i.data.c)} · F ${U.n1(i.data.f)}</div></div><div class="k num">${U.n0(i.data.kcal)}</div></div>`).join('') || '<div class="dim small" style="padding:4px 2px 8px">Nothing logged</div>'}</div>`; }).join('')}
     <div class="btns" style="margin-top:6px"><button class="btn sm" data-act="copyDay">Copy yesterday's food</button><button class="btn sm" data-act="useTpl">Add a saved meal</button></div>
@@ -308,7 +338,7 @@ function foodHistory() {
   const tot = days.map(d => ({ d, t: C.foodTotals(d) }));
   const weeks = []; for (let i = 0; i < 8; i++) { const ws = C.addDays(C.weekStart(td), -7 * (7 - i)); const wd = C.range(ws, C.addDays(ws, 6)).filter(d => d <= td && C.foods(d).length); if (!wd.length) { weeks.push({ ws, k: 0, p: 0, n: 0 }); continue; } weeks.push({ ws, k: wd.reduce((a, d) => a + C.foodTotals(d).kcal, 0) / wd.length, p: wd.reduce((a, d) => a + C.foodTotals(d).p, 0) / wd.length, n: wd.length }); }
   return `<div class="grid g2 stack">
-    <div class="card"><div class="card-h"><h3>Calories · last 14 days</h3></div>${U.barChart(tot.map(x => ({ label: C.fmt(x.d, { day: 'numeric' }), v: x.t.kcal, color: x.t.kcal > s.kcalMax ? 'var(--amber)' : 'var(--lime)' })), { target: s.kcal, empty: 'Log food to see history.' })}</div>
+    <div class="card"><div class="card-h"><h3>Calories · last 14 days</h3></div>${U.barChart(tot.map(x => ({ label: C.fmt(x.d, { day: 'numeric' }), v: x.t.kcal, color: C.isCheatDay(x.d) ? 'var(--violet)' : x.t.kcal > s.kcalMax ? 'var(--amber)' : 'var(--lime)' })), { target: s.kcal, empty: 'Log food to see history.' })}</div>
     <div class="card"><div class="card-h"><h3>Protein · last 14 days</h3></div>${U.barChart(tot.map(x => ({ label: C.fmt(x.d, { day: 'numeric' }), v: x.t.p, color: x.t.p >= s.protein * 0.9 ? 'var(--teal)' : 'var(--s3)' })), { target: s.protein })}</div>
   </div>
   <div class="card" style="margin-top:14px"><div class="card-h"><h3>Weekly averages (logged days)</h3></div>
@@ -328,12 +358,13 @@ function foodForm(sh, food, existing) {
   // food: {name, per100, servingG, servingLabel, src, est}
   const g0 = existing ? existing.data.grams : (food.lastG || food.servingG || 100);
   const meal0 = existing ? existing.data.meal : (A.pendingMeal || guessMeal());
+  const MEALS_HERE = mealsFor(existing ? existing.date : A.date).concat(meal0 === 'Cheat meal' && !mealsFor(A.date).includes('Cheat meal') ? ['Cheat meal'] : []);
   sh.querySelector('.stack').innerHTML = `
     <div><div style="font-weight:700;font-size:16px">${esc(food.name)} ${food.est ? '<span class="est">EST</span>' : ''}</div><div class="small dim">${esc(food.src || '')} · per 100 g: ${U.n0(food.per100.kcal)} kcal, P ${U.n1(food.per100.p)}, C ${U.n1(food.per100.c)}, F ${U.n1(food.per100.f)}</div></div>
     <div class="frow">
       <div class="field"><label>Amount</label><input class="inp num" id="fq" inputmode="decimal" value="${g0}"></div>
       <div class="field"><label>Unit</label><select class="inp" id="fu"><option value="g">grams</option><option value="s">${esc(food.servingLabel || 'serving')} (${food.servingG || 100} g)</option></select></div>
-      <div class="field"><label>Meal</label><select class="inp" id="fm">${MEALS.map(m => '<option ' + (m === meal0 ? 'selected' : '') + '>' + m + '</option>').join('')}</select></div>
+      <div class="field"><label>Meal</label><select class="inp" id="fm">${MEALS_HERE.map(m => '<option ' + (m === meal0 ? 'selected' : '') + '>' + m + '</option>').join('')}</select></div>
     </div>
     <div class="card flat num" id="fprev" style="padding:12px"></div>
     <details><summary class="small muted" style="cursor:pointer">Edit nutrition values (per 100 g)</summary>

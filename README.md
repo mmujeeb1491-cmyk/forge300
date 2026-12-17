@@ -100,6 +100,22 @@ Free-tier note: Supabase pauses free projects after about a week with **no activ
 
 ---
 
+## 7a. Fortnightly cheat meal (calorie bank)
+
+| | Calories | Protein | Carbs | Fat |
+|---|---|---|---|---|
+| **Normal days** (13 of every 14) | **2,700** (range 2,600–2,800) | 200 g | 295 g | 80 g |
+| **Cheat day** (every 14th day, first = **Fri 1 Jan 2027**, Day 14) | **2,800 base + whatever you banked** (≈ 4,100 if on target) | aim ~200 g | free | free |
+| Fortnight average | ≈ 2,800 a day, so the ~1,000 kcal/day deficit is unchanged | | | |
+
+- **How the bank works:** each *logged* normal day banks (2,800 − what you ate), up to 200 kcal a day. Eating over 2,800 withdraws from it. Unlogged days bank nothing. The bank is capped at 1,500 kcal so the cheat meal stays a meal, not a binge.
+- **Countdown:** Home shows *Next cheat meal*, what you've banked so far, and the **projected free calories for the cheat meal**: cheat-day total minus your usual breakfast, lunch and snacks, worked out from your recent logs. From 3 days out it's highlighted, and the daily message and Food screen remind you.
+- **On cheat day:** Home and Food show the day's budget, what you've eaten and what's left. Log it under the **Cheat meal** slot. The calorie checklist item, streaks and XP use the cheat-day budget, so a planned cheat meal never breaks a streak.
+- **The week after:** the Friday review flags cheat-meal weeks. Expect a 1–2 kg water/salt jump on the scale for 2–3 days. The 7-day average handles it, and no targets change because of it.
+- **Change it:** Settings → *Fortnightly cheat meal*. You can move the date (the bank follows), change the interval or the bank per day, or switch it off. Switching it off returns normal days to 2,800, so the deficit stays the same either way. *Recalculate from current weight* and the adaptive TDEE suggestion both subtract the bank automatically.
+
+---
+
 ## 7. Final testing checklist (run in headless Chrome, iPhone 390×844 and desktop 1440×900)
 
 | Area | Test | Result |
@@ -119,6 +135,7 @@ Free-tier note: Supabase pauses free projects after about a week with **no activ
 | Backup | JSON download → erase → restore → all records back | ✅ |
 | CSV | Export downloads a valid CSV | ✅ |
 | Persistence | Reload keeps data (IndexedDB) | ✅ |
+| Cheat meal | Defaults 2,700 / P200 C295 F80 (= 2,700 kcal); cheat days every 14 from 1 Jan; bank 7×100 − 2×150 overs + 0 for unlogged day = 400 (correct); 3-day projection 700; cheat-day budget 3,500 with live “left”; next cycle resets; settings move date / change bank (normal day 2,650) / switch off (2,800) | ✅ |
 | Offline | Service worker installed; app loads with network off | ✅ |
 | Sync (mock server) | Phone creates account → laptop signs in and sees data and photo → laptop edit reaches phone → phone delete reaches laptop → offline entry uploads on reconnect → wrong password shows error | ✅ |
 | Performance | Home renders in ~15 ms with 70 days of full data | ✅ |

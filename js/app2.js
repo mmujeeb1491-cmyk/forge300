@@ -11,9 +11,20 @@ A.views.train = () => {
   return '<div class="section" style="margin-top:0"><h2>Training</h2><button class="btn sm ghost" data-act="go" data-v="library">Exercise library ›</button></div>' + tabs('train', [['today', 'Workout'], ['history', 'History'], ['progress', 'Strength progress'], ['plan', 'Programme']], 'today') +
     (t === 'history' ? trainHistory() : t === 'progress' ? trainProgress() : t === 'plan' ? trainPlan() : trainToday());
 };
+function watchStrengthBlock(date, hasLog) {
+  if (typeof HK === 'undefined') return '';
+  const ws = HK.workoutsOn(date, 'strength'); if (!ws.length) return '';
+  return ws.map(w => '<div class="card" style="margin-bottom:12px;border-color:rgba(62,230,193,.35)"><div class="card-h"><h3>Apple Watch session</h3>' + A.hkSrc(w.edited ? 'edited' : 'watch') + '</div>' + A.hkWorkoutCard(w, true) +
+    (hasLog ? '' : '<div class="note info" style="margin-top:10px">This counts as today\u2019s workout. The Watch records time, calories and heart rate — not sets, reps or weights. Add them below if you want strength progression tracked.</div><button class="btn pri" style="margin-top:10px" data-act="wkFromWatch" data-id="' + esc(w.id) + '">Add sets for this session</button>') + '</div>').join('');
+}
 function trainToday() {
   const w = currentWorkout(); const p = C.planFor(A.date);
-  if (!w) {
+  if (!w && typeof HK !== 'undefined' && HK.strengthOn(A.date)) return watchStrengthBlock(A.date, false) + '<div class="small dim" style="margin:4px 2px 12px">Did a different session? <button class="btn sm ghost" data-act="showStart">Show programme options</button></div>' + (A.showStart ? trainStart(p) : '');
+  if (!w) return trainStart(p);
+  return watchStrengthBlock(w.date, true) + trainLog(w);
+}
+function trainStart(p) {
+  {
     const type = p.rt;
     return `<div class="card hero"><div class="chips" style="margin-bottom:8px"><span class="chip lime">${esc(p.phase.name)}</span>${p.deload ? '<span class="chip amber">Deload week — ~40% fewer sets, 3 RIR</span>' : ''}${p.light ? '<span class="chip amber">Light week</span>' : ''}</div>
       <h2 style="font-size:28px">${type ? esc(SESSION_NAMES[type]) + ' day' : p.rest ? 'Mandatory rest day' : 'Resistance rest day'}</h2>
@@ -24,6 +35,8 @@ function trainToday() {
       <div class="divider"></div><div class="small dim" style="margin-bottom:8px">Train something else instead:</div>
       <div class="btns">${Object.keys(TEMPLATES).filter(k => k !== type).map(k => `<button class="btn sm" data-act="startwk" data-type="${k}">${esc(SESSION_NAMES[k])}</button>`).join('')}<button class="btn sm" data-act="startwk" data-type="custom">Empty / custom</button></div></div>`;
   }
+}
+function trainLog(w) {
   const d = w.data, done = d.done, vol = C.volume(w);
   const sets = d.exercises.reduce((a, e) => a + e.sets.length, 0), setsDone = d.exercises.reduce((a, e) => a + e.sets.filter(s => s.done).length, 0);
   const exDone = d.exercises.filter(e => e.sets.length && e.sets.every(s => s.done)).length;
@@ -137,6 +150,13 @@ Object.assign(A.acts, {
   },
   wkreopen: async () => { const w = wk(); w.data.done = false; await saveW(w); },
   wkdelete: async () => { const w = wk(); if (await U.confirmBox('Delete workout', 'Delete this entire workout log? This cannot be undone.', 'Delete', true)) { await Store.remove(w.id); A.workoutId = null; U.toast('Workout deleted'); } },
+  wkFromWatch: async el => {
+    const hw = HK.norm(Store.get(el.dataset.id)); const type = C.planFor(A.date).rt || 'custom';
+    const tpl = type === 'custom' ? [] : C.templateFor(type, A.date);
+    await Store.put({ kind: 'workout', date: A.date, data: { type, name: SESSION_NAMES[type], start: hw.start && hw.start.ms ? hw.start.ms : Date.now(), done: false, watchId: hw.id, exercises: tpl.map(t => ({ ex: t.ex, target: { sets: t.sets, reps: t.reps, rir: t.rir, rest: t.rest, note: t.note }, sets: newSetsFor(t.ex, t.sets, A.date) })) } }, { silent: true });
+    render(); U.toast('Log created — tick the sets you did, then Finish');
+  },
+  showStart: () => { A.showStart = true; render(); },
   wkback: () => { A.workoutId = null; A.date = C.today(); render(); },
   openwk: el => { A.workoutId = el.dataset.id; A.tab.train = 'today'; render(); window.scrollTo(0, 0); },
   restGo: el => startRest(+el.dataset.sec, 'Rest'),
@@ -244,7 +264,7 @@ A.views.cardio = () => {
 };
 function cardioWeek(k) {
   const s = C.S(), ws = C.weekStart(A.date); let plan = 0, done = 0;
-  for (const d of C.range(ws, C.addDays(ws, 6))) { const p = C.planFor(d, s); const sched = k === 'treadmill' ? p.tm : p.swim; if (sched) { plan++; if (Store.byDate(k, d).length) done++; } }
+  for (const d of C.range(ws, C.addDays(ws, 6))) { const p = C.planFor(d, s); const sched = k === 'treadmill' ? p.tm : p.swim; if (sched) { plan++; if (k === 'treadmill' ? C.tmAny(d) : C.swimAny(d)) done++; } }
   return { plan, done };
 }
 function cardioView(k) {
@@ -261,6 +281,7 @@ function cardioView(k) {
   if (k === 'facility') extra = '<div class="note warn" style="margin-top:12px">Sauna and steam do <b>not</b> burn meaningful fat — weight lost there is water and returns when you drink. Limit 10–15 min per round, drink ~500 ml after. <b>Skip the cold jacuzzi until a doctor has assessed your blood pressure</b> (cold immersion spikes BP). Leave immediately if dizzy or light-headed.</div>';
   const chartPts = all.slice(0, 30).reverse();
   return `<div class="grid lg-2"><div class="card"><div class="card-h"><h3>${esc(cf.title)} · ${esc(dateLbl())}</h3><button class="btn sm pri" data-act="cardioForm" data-k="${k}">${k === 'facility' && today.length ? 'Edit' : '+ Log'}</button></div>
+    ${k !== 'facility' && typeof HK !== 'undefined' ? HK.workoutsOn(A.date, k === 'swim' ? 'swim' : ['walk', 'run']).map(w => '<div class="note info" style="margin-bottom:8px">' + A.hkSrc('watch') + ' <b>' + esc(w.name) + '</b> ' + esc(w.start ? w.start.time : '') + ' · ' + U.n0(w.durMin) + ' min' + (w.kcal != null ? ' · ' + U.n0(w.kcal) + ' kcal' : '') + (w.avgHR ? ' · avg ' + U.n0(w.avgHR) + ' bpm' : '') + (w.distKm ? ' · ' + (k === 'swim' ? U.n0(w.distKm * 1000) + ' m' : w.distKm.toFixed(2) + ' km') : '') + '<div class="tiny dim">Counts as done. Add a manual entry only if you want speed/incline/notes too.</div></div>').join('') : ''}
     <div class="list">${today.map(r => cardioRow(k, r)).join('') || '<div class="empty"><b>Nothing logged ' + esc(dateLbl()) + '</b>' + (k === 'facility' ? 'Log minutes in each facility separately from swimming.' : 'Tap “+ Log”.') + '</div>'}</div>${extra}</div>
     <div class="grid" style="align-content:start">${wkc ? `<div class="card"><div class="card-h"><h3>This week</h3></div><div class="barrow"><span class="lbl">Sessions</span>${U.bar(wkc.plan ? wkc.done / wkc.plan : 0, 'teal')}<span class="small num">${wkc.done}/${wkc.plan}</span></div><div class="small dim">Scheduled ${k === 'swim' ? 'Sun · Tue · Thu' : 'every day except Friday'}.</div></div>` : ''}
     <div class="card"><div class="card-h"><h3>${k === 'facility' ? 'Minutes per visit' : k === 'swim' ? 'Swim distance (m)' : 'Treadmill minutes'}</h3></div>${k === 'facility' ? U.barChart(chartPts.map(r => ({ label: C.fmt(r.date, { day: 'numeric' }), v: (+r.data.hot || 0) + (+r.data.cold || 0) + (+r.data.steam || 0) + (+r.data.sauna || 0), color: 'var(--violet)' })), { h: 150 }) : U.barChart(chartPts.map(r => ({ label: C.fmt(r.date, { day: 'numeric' }), v: k === 'swim' ? +r.data.dist || 0 : +r.data.min || 0, color: 'var(--teal)' })), { h: 150, empty: 'History appears after a few sessions.' })}</div></div></div>
@@ -328,7 +349,8 @@ function scaleField(name, label, val, lo, hi) { return `<div class="field"><labe
 function bindScales(sh) { sh.querySelectorAll('[data-sc]').forEach(b => b.onclick = () => { sh.querySelectorAll('[data-sc="' + b.dataset.sc + '"]').forEach(x => x.classList.remove('on')); b.classList.add('on'); sh.querySelector('[name="' + b.dataset.sc + '"]').value = b.dataset.n; }); }
 Object.assign(A.acts, {
   checkinForm: () => {
-    const c = C.checkin(A.date) || {};
+    const c = C.checkin(A.date) || Object.assign({}, A.prefillCheckin || {}); A.prefillCheckin = null;
+    if (c.sleep) c.sleep = Math.round(c.sleep * 10) / 10; if (c.rhr) c.rhr = Math.round(c.rhr);
     const sh = U.modal('Check-in · ' + dateLbl(), `<div class="frow"><div class="field"><label>Sleep (hours)</label><input class="inp num" name="sleep" inputmode="decimal" value="${c.sleep || ''}" placeholder="e.g. 6.5"></div><div class="field"><label>Resting HR (optional)</label><input class="inp num" name="rhr" inputmode="numeric" value="${c.rhr || ''}" placeholder="bpm"></div></div>
       ${scaleField('quality', 'Sleep quality', c.quality, 'awful', 'great')}${scaleField('energy', 'Energy', c.energy, 'exhausted', 'excellent')}${scaleField('soreness', 'Muscle soreness', c.soreness, 'none', 'severe / pain')}${scaleField('stress', 'Stress', c.stress, 'calm', 'very high')}
       <div class="field"><label>Notes</label><input class="inp" name="notes" value="${esc(c.notes || '')}" placeholder="anything unusual"></div>
@@ -462,7 +484,7 @@ A.views.review = () => {
   </div>
   <div class="grid lg-2" style="margin-top:14px"><div class="card"><div class="card-h"><h3>Assessment</h3></div>${C.assess(wd).map(a => '<div class="note ' + a.cls + '" style="margin-bottom:8px">' + esc(a.t) + '</div>').join('')}
     <div class="tiny dim">Rules: never change targets on one weigh-in. Flat 2 weeks with ≥80% adherence → one lever (−100–150 kcal OR +1–1.5k steps). >1.5%/wk for 2 weeks → +100–150 kcal.</div></div>
-    <div class="card"><div class="card-h"><h3>Adaptive TDEE</h3></div>${tdee.ready ? `<div class="kpi"><div class="l">Estimated real TDEE (last 4 weeks)</div><div class="v num">${U.n0(tdee.tdee)}<small>kcal</small></div><div class="d dim">Avg intake ${U.n0(tdee.avgK)} kcal · trend ${tdee.ratePerWk >= 0 ? '−' : '+'}${Math.abs(tdee.ratePerWk).toFixed(2)} kg/wk</div></div><div class="small muted" style="margin-top:8px">At a ${s.deficit} kcal deficit this suggests ~<b>${U.n0(tdee.suggested)} kcal</b> (current ${s.kcal}). Only apply if the weekly assessment also calls for a change.</div><button class="btn sm" style="margin-top:10px" data-act="applyTdee" data-v="${tdee.suggested}">Apply ${U.n0(tdee.suggested)} kcal…</button>` : '<div class="small muted">' + esc(tdee.need) + '</div><div class="small dim" style="margin-top:8px">Once ready, the app back-calculates your true maintenance from logged intake vs. trend-weight change.</div>'}</div></div>
+    <div class="card"><div class="card-h"><h3>Adaptive TDEE</h3></div>${tdee.ready ? `<div class="kpi"><div class="l">Estimated real TDEE (last 4 weeks)</div><div class="v num">${U.n0(tdee.tdee)}<small>kcal</small></div><div class="d dim">Avg intake ${U.n0(tdee.avgK)} kcal · trend ${tdee.ratePerWk >= 0 ? '−' : '+'}${Math.abs(tdee.ratePerWk).toFixed(2)} kg/wk</div></div><div class="small muted" style="margin-top:8px">At a ${s.deficit} kcal deficit this suggests ~<b>${U.n0(tdee.suggested)} kcal</b> on normal days (current ${s.kcal}). Only apply if the weekly assessment also calls for a change.</div><button class="btn sm" style="margin-top:10px" data-act="applyTdee" data-v="${tdee.suggested}">Apply ${U.n0(tdee.suggested)} kcal…</button>` : '<div class="small muted">' + esc(tdee.need) + '</div><div class="small dim" style="margin-top:8px">Once ready, the app back-calculates your true maintenance from logged intake vs. trend-weight change.</div>'}</div></div>
   <div class="card" style="margin-top:14px"><div class="card-h"><h3>Reflection ${notes ? '<span class="chip green">saved</span>' : ''}</h3></div>
     <div class="frow"><div class="field"><label>Wins this week</label><textarea class="inp" id="rv-wins">${esc(notes ? notes.data.wins : '')}</textarea></div><div class="field"><label>What got in the way</label><textarea class="inp" id="rv-obst">${esc(notes ? notes.data.obstacles : '')}</textarea></div><div class="field"><label>One focus for next week</label><textarea class="inp" id="rv-focus">${esc(notes ? notes.data.focus : '')}</textarea></div></div>
     <button class="btn pri" style="margin-top:12px" data-act="saveReview" data-ws="${ws}">Save review</button></div>
@@ -523,6 +545,10 @@ A.views.settings = () => {
     <div class="btns" style="margin-top:12px"><button class="btn pri" data-act="saveTargets">Save targets</button><button class="btn" data-act="recalc">Recalculate from current weight…</button></div>
     <div class="small dim" style="margin-top:8px">Now: BMR ≈ ${bmr} kcal (Mifflin-St Jeor) × activity ${s.activity} = TDEE ≈ ${Math.round(bmr * s.activity)} kcal; deficit ${s.deficit}. Recalculate every ~5 kg lost.</div></div>
   </div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h3>Fortnightly cheat meal</h3><span class="chip ${s.cheatOn ? 'amber' : ''}">${s.cheatOn ? 'On' : 'Off'}</span></div>
+    <div class="frow"><div class="field"><label>Cheat meal</label><select class="inp" name="cheatOn"><option value="1" ${s.cheatOn ? 'selected' : ''}>On — bank calories</option><option value="0" ${!s.cheatOn ? 'selected' : ''}>Off</option></select></div>${sf('cheatFirst', 'First cheat day', s.cheatFirst, 'date')}${sf('cheatEvery', 'Every (days)', s.cheatEvery)}${sf('cheatBank', 'Bank per normal day (kcal)', s.cheatBank)}${sf('cheatCap', 'Max bank (kcal)', s.cheatCap)}</div>
+    <div class="small dim" style="margin-top:8px">Normal days run at ${s.kcal.toLocaleString()} kcal; base without banking = ${C.cheatBase(s).toLocaleString()}. Each logged day banks the difference (max ${2 * s.cheatBank}/day); cheat day budget = base + bank (max ${s.cheatCap.toLocaleString()}). Next: ${s.cheatOn ? C.fmtLong(C.nextCheat(C.today(), s)) : '—'}. Move the date if plans change — the bank follows.</div>
+    <button class="btn pri" style="margin-top:12px" data-act="saveCheat">Save cheat meal settings</button></div>
   <div class="card" style="margin-top:14px"><div class="card-h"><h3>Cloud sync (phone ⇄ laptop)</h3><span class="chip ${ss.signedIn ? (ss.error ? 'red' : 'green') : ''}">${ss.signedIn ? (ss.error ? 'Error' : 'Signed in') : ss.configured ? 'Not signed in' : 'Local only'}</span></div>
     <div class="note info" style="margin-bottom:12px">Without sync, data lives only in this browser on this device (IndexedDB) — it survives closing the app, but your phone and laptop will not see each other’s entries. With Supabase, every entry is saved locally first (works offline) and synced to your private database when online.</div>
     ${!ss.configured ? `<div class="frow"><div class="field"><label>Supabase project URL</label><input class="inp" id="sb-url" placeholder="https://xxxx.supabase.co"></div><div class="field"><label>Anon / publishable key</label><input class="inp" id="sb-key" placeholder="eyJ… or sb_publishable_…"></div></div><button class="btn pri" style="margin-top:10px" data-act="sbCfg">Connect project</button><div class="small dim" style="margin-top:8px">Setup steps are in the guide (README). The anon key is safe in the app — Row Level Security restricts every row to your login.</div>` :
@@ -559,10 +585,22 @@ Object.assign(A.acts, {
       await C.saveS(p); U.toast('Targets saved');
     } catch (e) { U.toast(e.message, 'err'); }
   },
+  saveCheat: async el => {
+    try {
+      const v = U.formVals(el.closest('.card'));
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v.cheatFirst)) throw new Error('First cheat day is required.');
+      const on = v.cheatOn === '1', s = C.S(), bank = U.num(v.cheatBank, 'Bank per day', 0, 300);
+      const patch = { cheatOn: on, cheatFirst: v.cheatFirst, cheatEvery: Math.round(U.num(v.cheatEvery, 'Every (days)', 7, 28)), cheatBank: bank, cheatCap: U.num(v.cheatCap, 'Max bank', 0, 3000) };
+      // keep the same base: switching banking on/off or changing the bank moves the normal-day target, not the deficit
+      const base = C.cheatBase(s), kcal = on ? base - bank : base;
+      Object.assign(patch, { kcal, kcalMin: kcal - 100, kcalMax: kcal + 100, carbs: C.macroSplit(kcal, s.protein, s.fat) });
+      await C.saveS(patch); U.toast('Cheat meal settings saved · normal days ' + kcal.toLocaleString() + ' kcal');
+    } catch (e) { U.toast(e.message, 'err'); }
+  },
   recalc: async () => {
-    const s = C.S(), kg = C.weightSummary().r7 || s.startWeight, bmr = C.mifflin(kg, s), tdee = Math.round(bmr * s.activity), kcal = Math.round((tdee - s.deficit) / 50) * 50;
+    const s = C.S(), kg = C.weightSummary().r7 || s.startWeight, bmr = C.mifflin(kg, s), tdee = Math.round(bmr * s.activity), base = Math.round((tdee - s.deficit) / 50) * 50, kcal = base - (s.cheatOn ? s.cheatBank : 0);
     const protein = s.protein, fat = Math.max(70, Math.round(kg * 0.5 / 5) * 5), carbs = C.macroSplit(kcal, protein, fat);
-    if (await U.confirmBox('Recalculate targets', 'At ' + U.n1(kg) + ' kg: BMR ' + bmr + ' × ' + s.activity + ' = TDEE ' + tdee + '. Minus ' + s.deficit + ' → <b>' + kcal + ' kcal</b> · P ' + protein + ' g · F ' + fat + ' g · C ' + carbs + ' g. Apply?', 'Apply')) { await C.saveS({ kcal, kcalMin: kcal - 100, kcalMax: kcal + 100, fat, carbs }); U.toast('Targets recalculated'); }
+    if (await U.confirmBox('Recalculate targets', 'At ' + U.n1(kg) + ' kg: BMR ' + bmr + ' × ' + s.activity + ' = TDEE ' + tdee + '. Minus ' + s.deficit + ' = ' + base + (s.cheatOn ? ' − ' + s.cheatBank + ' cheat-meal bank' : '') + ' → <b>' + kcal + ' kcal</b> on normal days · P ' + protein + ' g · F ' + fat + ' g · C ' + carbs + ' g. Apply?', 'Apply')) { await C.saveS({ kcal, kcalMin: kcal - 100, kcalMax: kcal + 100, fat, carbs }); U.toast('Targets recalculated'); }
   },
   sbCfg: async () => { try { await Store.setCfg($('#sb-url').value, $('#sb-key').value); render(); U.toast('Project connected — now create an account or sign in'); } catch (e) { U.toast(e.message, 'err'); } },
   sbReset: async () => { await Store.clearCfg(); render(); },
@@ -586,7 +624,7 @@ Object.assign(A.acts, {
 
 /* ================= INIT ================= */
 async function ensureSettings() { if (!Store.get('settings')) await Store.put({ id: 'settings', kind: 'settings', data: { name: 'Moazzam' } }, { silent: true }); }
-(async function init() {
+document.addEventListener('DOMContentLoaded', async function init() {
   try {
     await Store.init();
     await ensureSettings();
@@ -604,4 +642,4 @@ async function ensureSettings() { if (!Store.get('settings')) await Store.put({ 
   // roll over at midnight if the user was on "today"
   let lastToday = C.today(); setInterval(() => { const t = C.today(); if (t !== lastToday) { if (A.date === lastToday) A.date = t; lastToday = t; render(); } }, 60000);
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
-})();
+});

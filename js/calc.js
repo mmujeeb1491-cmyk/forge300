@@ -19,7 +19,8 @@ const C = (() => {
   const DEFAULTS = {
     name: 'Moazzam', start: PROGRAM_START_DEFAULT, startWeight: 160, targetWeight: null, height: 183, age: 26, sex: 'male',
     startWaist: 146, startBelly: 155, startChest: 130, startArms: 48,
-    kcal: 2800, kcalMin: 2700, kcalMax: 2900, protein: 200, carbs: 320, fat: 80, fibre: 35, water: 4000, waterSwim: 4750,
+    kcal: 2700, kcalMin: 2600, kcalMax: 2800, protein: 200, carbs: 295, fat: 80,
+    cheatOn: true, cheatFirst: '2027-01-01', cheatEvery: 14, cheatBank: 100, cheatCap: 1500, fibre: 35, water: 4000, waterSwim: 4750,
     steps: 7000, stepsGoal: 10000, sleep: 7, caffeineCap: 400, activity: 1.45, deficit: 1000,
     ramadanStart: '2027-02-08', ramadanEnd: '2027-03-09', babyDue: BABY_DUE,
     supps: SUPP_DEFAULTS, favorites: [], units: 'kg'
@@ -96,6 +97,45 @@ const C = (() => {
   function mifflin(kg, s) { s = s || S(); return Math.round(10 * kg + 6.25 * s.height - 5 * s.age + (s.sex === 'female' ? -161 : 5)); }
   function macroSplit(kcal, protein, fat) { return Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)); }
 
+  /* ---------- fortnightly cheat meal (calorie bank) ----------
+     Normal days run at s.kcal (= base − s.cheatBank). Each logged normal day banks (base − intake),
+     max 2 × cheatBank per day; overeating withdraws. On cheat day the target is base + bank (bank capped at s.cheatCap).
+     Over the 14 days the average intake equals the base, so the planned deficit is unchanged. */
+  const cheatBase = s => (s || S()).kcal + ((s || S()).cheatOn ? (s || S()).cheatBank : 0);
+  function isCheatDay(date, s) { s = s || S(); if (!s.cheatOn) return false; const d = diff(s.cheatFirst, date); return d >= 0 && d % s.cheatEvery === 0; }
+  function prevCheat(date, s) { s = s || S(); const d = diff(s.cheatFirst, date); const k = Math.floor((d - 1) / s.cheatEvery); return addDays(s.cheatFirst, k * s.cheatEvery); } // last cheat strictly before date
+  function nextCheat(date, s) { s = s || S(); const d = diff(s.cheatFirst, date); if (d <= 0) return s.cheatFirst; return addDays(s.cheatFirst, Math.ceil(d / s.cheatEvery) * s.cheatEvery); } // on/after date
+  function cheatBankUntil(date, s) { // banked kcal from days after the previous cheat day up to (not incl.) date
+    s = s || S(); const base = cheatBase(s); let bank = 0, logged = 0, days = 0;
+    const from = addDays(prevCheat(date, s), 1);
+    for (let d = from; d < date; d = addDays(d, 1)) {
+      days++; const t = foodTotals(d); if (t.n && t.kcal > 800) { logged++; bank += Math.min(2 * s.cheatBank, base - t.kcal); }
+    }
+    return { bank: Math.max(0, Math.min(s.cheatCap, Math.round(bank))), raw: Math.round(bank), logged, days };
+  }
+  function usualOtherMeals(date) { // typical kcal eaten outside dinner (last 14 logged normal days)
+    const v = range(addDays(date, -14), addDays(date, -1)).filter(d => foods(d).length && !isCheatDay(d)).map(d => foods(d).filter(r => r.data.meal !== 'Dinner' && r.data.meal !== 'Cheat meal').reduce((a, r) => a + (+r.data.kcal || 0), 0)).filter(x => x > 300);
+    return v.length >= 3 ? Math.round(v.reduce((a, b) => a + b, 0) / v.length / 50) * 50 : 1500;
+  }
+  function cheat(date) {
+    const s = S(); if (!s.cheatOn) return { on: false };
+    const today = isCheatDay(date, s), next = today ? date : nextCheat(date, s), daysTo = diff(date, next);
+    const bk = cheatBankUntil(today ? date : next, s);
+    const cycleStart = addDays(prevCheat(next, s), 1);
+    const futureDays = today ? 0 : range(date > cycleStart ? date : cycleStart, addDays(next, -1)).filter(d => !(foods(d).length && foodTotals(d).kcal > 800)).length; // days still to be eaten at target
+    const projected = Math.max(0, Math.min(s.cheatCap, bk.raw + futureDays * s.cheatBank));
+    const bank = today ? bk.bank : projected;
+    const base = cheatBase(s), dayTarget = base + bank, other = usualOtherMeals(date);
+    const ft = today ? foodTotals(date) : null;
+    return { on: true, today, next, daysTo, bankSoFar: bk.bank, bankRaw: bk.raw, projected, bank, base, dayTarget, usualOther: other,
+      mealBudget: Math.max(0, dayTarget - other), eaten: ft ? Math.round(ft.kcal) : 0, left: ft ? Math.round(dayTarget - ft.kcal) : null, logged: bk.logged, cycleDays: s.cheatEvery - 1, cap: s.cheatCap };
+  }
+  function kcalRange(date, s) { // the calorie window used by checklist, XP, streaks and weekly adherence
+    s = s || S();
+    if (isCheatDay(date, s)) { const c = cheat(date); return { target: c.dayTarget, min: s.kcalMin, max: c.dayTarget + 100, cheat: true }; }
+    return { target: s.kcal, min: s.kcalMin, max: s.kcalMax, cheat: false };
+  }
+
   /* ---------- weight ---------- */
   function weights() { return Store.list('weight').map(r => ({ date: r.date, kg: +r.data.kg, id: r.id })).filter(x => x.kg > 0); }
   function avgIn(a, b, arr) { const v = (arr || weights()).filter(x => x.date >= a && x.date <= b).map(x => x.kg); return v.length ? v.reduce((p, c) => p + c, 0) / v.length : null; }
@@ -162,6 +202,13 @@ const C = (() => {
   const swimOn = date => Store.byDate('swim', date).length > 0;
   const stepsOn = date => { const r = Store.get('steps:' + date); return r ? +r.data.n || 0 : 0; };
   const checkin = date => { const r = Store.get('checkin:' + date); return r ? r.data : null; };
+  /* Apple Watch fallbacks: manual entries always win; Watch data fills gaps (never overwrites) */
+  const hkOK = () => typeof HK !== 'undefined';
+  function stepsEff(date) { const m = stepsOn(date); if (m > 0) return { v: m, src: 'manual' }; const w = hkOK() ? HK.metric('steps', date) : null; return w ? { v: Math.round(w.v), src: w.edited ? 'edited' : 'watch' } : { v: 0, src: null }; }
+  const rtWatch = date => hkOK() && HK.strengthOn(date);
+  const rtDoneAny = date => rtDone(date) || rtWatch(date);
+  const tmAny = date => tmOn(date) || (hkOK() && HK.walkOn(date));
+  const swimAny = date => swimOn(date) || (hkOK() && HK.swimOn(date));
   function bpList() { return Store.list('bp').sort((a, b) => (a.date + (a.data.time || '')).localeCompare(b.date + (b.data.time || ''))); }
   function bpCategory(sys, dia) {
     if (sys >= 180 || dia >= 120) return { k: 'crisis', label: 'Very high — seek urgent medical care if repeated or with symptoms', cls: 'red' };
@@ -171,11 +218,15 @@ const C = (() => {
     return { k: 'ok', label: 'Normal range', cls: 'green' };
   }
   function rhrBaseline(before) {
-    const v = Store.list('checkin', r => r.date < before && r.data.rhr > 0).slice(-14).map(r => +r.data.rhr).sort((a, b) => a - b);
+    let v = Store.list('checkin', r => r.date < before && r.data.rhr > 0).slice(-14).map(r => +r.data.rhr);
+    if (v.length < 5 && typeof HK !== 'undefined') v = range(addDays(before, -14), addDays(before, -1)).map(d => HK.metric('rhr', d)).filter(Boolean).map(x => x.v);
+    v.sort((a, b) => a - b);
     return v.length >= 5 ? v[Math.floor(v.length / 2)] : null;
   }
   function recovery(date) {
-    const c = checkin(date);
+    const cm = checkin(date);
+    const wSleep = hkOK() ? HK.metric('sleep', date) : null, wRhr = hkOK() ? HK.metric('rhr', date) : null, wHrv = hkOK() ? HK.metric('hrv', date) : null;
+    const c = cm ? Object.assign({}, cm, { sleep: cm.sleep || (wSleep ? Math.round(wSleep.v * 10) / 10 : cm.sleep), rhr: cm.rhr || (wRhr ? Math.round(wRhr.v) : cm.rhr) }) : (wSleep || wRhr ? { sleep: wSleep ? Math.round(wSleep.v * 10) / 10 : 0, rhr: wRhr ? Math.round(wRhr.v) : null, watchOnly: true } : null);
     const bps = bpList().filter(r => r.date === date || r.date === addDays(date, -1));
     const lastBp = bps[bps.length - 1];
     if (!c && !lastBp) return { status: 'none', reasons: ['No check-in yet today.'], advice: 'Log sleep, energy and soreness to get today’s recovery status.' };
@@ -187,6 +238,8 @@ const C = (() => {
       if (c.energy && c.energy <= 1) red.push('Energy very low'); else if (c.energy == 2) yel.push('Low energy'); else if (c.energy >= 4) good.push('Good energy');
       if (c.soreness >= 5) red.push('Severe soreness / pain'); else if (c.soreness == 4) yel.push('High soreness');
       if (c.stress >= 4) yel.push('High stress');
+      if (wHrv && hkOK()) { const hv = range(addDays(date, -14), addDays(date, -1)).map(d => HK.metric('hrv', d)).filter(Boolean).map(x => x.v).sort((a, b) => a - b); if (hv.length >= 5) { const med = hv[Math.floor(hv.length / 2)]; if (wHrv.v < med * 0.8) yel.push('HRV ' + Math.round(wHrv.v) + ' ms, below your baseline (' + Math.round(med) + ') ⌚'); } }
+      if (c.watchOnly) good.push('From Apple Watch (no manual check-in)');
       const base = rhrBaseline(date);
       if (c.rhr && base) { const dlt = c.rhr - base; if (dlt > 10) red.push('Resting HR +' + dlt + ' bpm vs baseline'); else if (dlt >= 5) yel.push('Resting HR +' + dlt + ' bpm vs baseline'); }
     }
@@ -220,35 +273,36 @@ const C = (() => {
     const w = Store.get('weight:' + date);
     items.push({ k: 'weight', t: 'Log morning weight', s: w ? w.data.kg + ' kg' : 'Before food, after toilet', done: !!w, go: 'weigh' });
     items.push({ k: 'protein', t: 'Hit protein target', s: Math.round(ft.p) + ' / ' + s.protein + ' g', done: ft.p >= s.protein * 0.9, go: 'food' });
-    items.push({ k: 'calories', t: 'Calories in range', s: Math.round(ft.kcal) + ' kcal (' + s.kcalMin + '–' + s.kcalMax + ')', done: ft.n > 0 && ft.kcal >= s.kcalMin * 0.85 && ft.kcal <= s.kcalMax, go: 'food' });
+    const kr = kcalRange(date, s);
+    items.push({ k: 'calories', t: kr.cheat ? 'Cheat day — stay within budget' : 'Calories in range', s: Math.round(ft.kcal) + ' kcal (' + (kr.cheat ? 'up to ' + kr.target : s.kcalMin + '–' + s.kcalMax) + ')', done: ft.n > 0 && ft.kcal >= kr.min * 0.85 && ft.kcal <= kr.max, go: 'food' });
     const wt = waterTarget(date, s), wm = waterMl(date);
     items.push({ k: 'water', t: 'Water target', s: (wm / 1000).toFixed(2) + ' / ' + (wt / 1000).toFixed(2) + ' L', done: wm >= wt, go: 'water' });
-    if (p.rt) items.push({ k: 'workout', t: SESSION_NAMES[p.rt] + ' session', s: p.deload ? 'Deload week' : p.phase.name, done: rtDone(date), go: 'train' });
-    if (p.tm && !p.tmOptional) items.push({ k: 'treadmill', t: 'Treadmill walk', s: '30 min, conversational', done: tmOn(date), go: 'treadmill' });
-    if (p.swim) items.push({ k: 'swim', t: 'Swim', s: 'Easy, technique focus', done: swimOn(date), go: 'swim' });
+    if (p.rt) items.push({ k: 'workout', t: SESSION_NAMES[p.rt] + ' session', s: (!rtDone(date) && rtWatch(date) ? '⌚ Apple Watch strength session · ' : '') + (p.deload ? 'Deload week' : p.phase.name), done: rtDoneAny(date), go: 'train' });
+    if (p.tm && !p.tmOptional) items.push({ k: 'treadmill', t: 'Treadmill walk', s: !tmOn(date) && tmAny(date) ? '⌚ Watch walk recorded' : '30 min, conversational', done: tmAny(date), go: 'treadmill' });
+    if (p.swim) items.push({ k: 'swim', t: 'Swim', s: !swimOn(date) && swimAny(date) ? '⌚ Watch swim recorded' : 'Easy, technique focus', done: swimAny(date), go: 'swim' });
     const due = suppsDue(date);
     if (due.length) items.push({ k: 'supps', t: 'Supplements', s: due.filter(x => suppLog(date)[x.id] === true).length + ' / ' + due.length + ' taken', done: suppsComplete(date), go: 'supps' });
     items.push({ k: 'checkin', t: 'Recovery check-in', s: 'Sleep · energy · soreness', done: !!checkin(date), go: 'checkin' });
-    const st = stepsOn(date);
-    items.push({ k: 'steps', t: 'Daily steps', s: (st ? st.toLocaleString() : '—') + ' / ' + s.steps.toLocaleString(), done: st >= s.steps, go: 'steps' });
+    const se = stepsEff(date), st = se.v;
+    items.push({ k: 'steps', t: 'Daily steps', s: (st ? st.toLocaleString() : '—') + ' / ' + s.steps.toLocaleString() + (se.src === 'watch' ? ' · ⌚ Watch' : se.src === 'manual' ? ' · manual' : ''), done: st >= s.steps, go: 'steps' });
     if (p.rest) items.push({ k: 'review', t: 'Friday weekly review', s: 'Reflect & plan next week', done: !!Store.get('review:' + weekStart(date)), go: 'review' });
     return items;
   }
   function dayScore(date) { const it = checklist(date); const d = it.filter(x => x.done).length; return { done: d, total: it.length, pct: it.length ? d / it.length : 0, items: it }; }
   function dayHasData(date) {
-    return !!(Store.get('weight:' + date) || foods(date).length || Store.get('water:' + date) || workoutOn(date).length || Store.byDate('treadmill', date).length || Store.byDate('swim', date).length || Store.get('checkin:' + date) || Store.get('supplog:' + date) || Store.get('steps:' + date));
+    return !!(Store.get('weight:' + date) || foods(date).length || Store.get('water:' + date) || workoutOn(date).length || Store.byDate('treadmill', date).length || Store.byDate('swim', date).length || Store.get('checkin:' + date) || Store.get('supplog:' + date) || Store.get('steps:' + date) || Store.byDate('hk_metric', date).length || Store.byDate('hk_workout', date).length);
   }
   function dayXP(date) {
     const s = S(), p = planFor(date, s), ft = foodTotals(date); let xp = 0;
     if (Store.get('weight:' + date)) xp += XP.weight;
     if (checkin(date)) { xp += XP.checkin; if (+checkin(date).sleep >= s.sleep) xp += XP.sleep; }
-    if (ft.n && ft.kcal >= s.kcalMin * 0.85 && ft.kcal <= s.kcalMax) xp += XP.calories;
+    const kr = kcalRange(date, s); if (ft.n && ft.kcal >= kr.min * 0.85 && ft.kcal <= kr.max) xp += XP.calories;
     if (ft.p >= s.protein * 0.9) xp += XP.protein;
     if (waterMl(date) >= waterTarget(date, s)) xp += XP.water;
-    if (stepsOn(date) >= s.steps) xp += XP.steps;
-    if (rtDone(date)) xp += XP.workout;
-    if (tmOn(date)) xp += XP.treadmill;
-    if (swimOn(date)) xp += XP.swim;
+    if (stepsEff(date).v >= s.steps) xp += XP.steps;
+    if (rtDoneAny(date)) xp += XP.workout;
+    if (tmAny(date)) xp += XP.treadmill;
+    if (swimAny(date)) xp += XP.swim;
     if (suppsComplete(date)) xp += XP.supps;
     if (dayScore(date).pct >= 0.9) xp += XP.perfect;
     return xp;
@@ -258,7 +312,7 @@ const C = (() => {
   let memoKey = null, memoVal = null;
   function firstDate() { let m = null; for (const k of ['weight', 'food', 'workout', 'checkin', 'treadmill', 'swim', 'supplog', 'water', 'steps', 'measure']) { const l = Store.list(k); if (l.length && l[0].date && (!m || l[0].date < m)) m = l[0].date; } return m; }
   function stats() {
-    const key = Store.list('weight').length + '|' + Store.list('food').length + '|' + Store.list('workout').map(w => w.updated_at).join() + '|' + [...['checkin','treadmill','swim','supplog','water','steps','measure','bp','photo','review']].map(k => Store.list(k).length).join() + '|' + today() + '|' + JSON.stringify(Store.get('settings') && Store.get('settings').updated_at);
+    const key = Store.list('weight').length + '|' + Store.list('food').length + '|' + Store.list('workout').map(w => w.updated_at).join() + '|' + [...['checkin','treadmill','swim','supplog','water','steps','measure','bp','photo','review','hk_metric','hk_override']].map(k => Store.list(k).length).join() + '|' + Store.list('hk_workout').map(w => w.updated_at).join() + '|' + today() + '|' + JSON.stringify(Store.get('settings') && Store.get('settings').updated_at);
     if (key === memoKey) return memoVal;
     const s = S(), td = today(), fd = firstDate();
     const days = fd ? range(fd, td) : [];
@@ -288,19 +342,19 @@ const C = (() => {
     for (let d = td, guard = 0; guard < 400; d = addDays(d, -1), guard++) {
       if (fd && d < fd) break;
       const p = planFor(d, s); if (!p.rt) continue;
-      if (rtDone(d)) wStreak++; else if (d === td) continue; else break;
+      if (rtDoneAny(d)) wStreak++; else if (d === td) continue; else break;
     }
     let nStreak = 0;
     for (let d = td, guard = 0; guard < 400; d = addDays(d, -1), guard++) {
       if (fd && d < fd) break;
-      const ft = foodTotals(d); const ok = ft.n && ft.p >= s.protein * 0.9 && ft.kcal <= s.kcalMax;
+      const ft = foodTotals(d); const ok = ft.n && ft.p >= s.protein * 0.9 && ft.kcal <= kcalRange(d, s).max;
       if (ok) nStreak++; else if (d === td) continue; else break;
     }
     const lvlIdx = LEVELS.reduce((a, l, i) => xp >= l[0] ? i : a, 0);
     const out = {
       xp, daysLogged, proteinDays, waterDays, suppDays, streak: cur, bestStreak: best, workoutStreak: wStreak, nutritionStreak: nStreak,
-      workouts: ws.length, prs, bestE1rmGain: bestGain, swims: swims.length, maxSwim: swims.reduce((m, r) => Math.max(m, +r.data.dist || 0), 0),
-      treadmills: Store.list('treadmill').length, lostKg: wsum.start && wsum.trend ? wsum.start - wsum.trend : 0,
+      workouts: ws.length + (hkOK() ? [...new Set(HK.workouts().filter(w => w.cat === 'strength' && (w.durMin || 0) >= 15).map(w => w.date))].filter(d => !rtDone(d)).length : 0), prs, bestE1rmGain: bestGain, swims: swims.length + (hkOK() ? [...new Set(HK.workouts().filter(w => w.cat === 'swim').map(w => w.date))].filter(d => !swimOn(d)).length : 0), maxSwim: Math.max(swims.reduce((m, r) => Math.max(m, +r.data.dist || 0), 0), hkOK() ? Math.max(0, ...HK.workouts().filter(w => w.cat === 'swim' && w.distKm).map(w => w.distKm * 1000)) : 0),
+      treadmills: Store.list('treadmill').length + (hkOK() ? [...new Set(HK.workouts().filter(w => (w.cat === 'walk' || w.cat === 'run') && (w.durMin || 0) >= 15).map(w => w.date))].filter(d => !tmOn(d)).length : 0), lostKg: wsum.start && wsum.trend ? wsum.start - wsum.trend : 0,
       waistLost: wm && s.startWaist ? s.startWaist - wm.v : 0, bpReadings: Store.list('bp').length, photoWeeks, reviews: Store.list('review').length,
       level: lvlIdx + 1, levelName: LEVELS[lvlIdx][1], levelFloor: LEVELS[lvlIdx][0], levelNext: LEVELS[lvlIdx + 1] ? LEVELS[lvlIdx + 1][0] : null,
       scores,
@@ -317,16 +371,16 @@ const C = (() => {
     const fdays = days.filter(d => foods(d).length);
     const avgK = fdays.length ? fdays.reduce((a, d) => a + foodTotals(d).kcal, 0) / fdays.length : null;
     const avgP = fdays.length ? fdays.reduce((a, d) => a + foodTotals(d).p, 0) / fdays.length : null;
-    const adher = fdays.length ? fdays.filter(d => { const t = foodTotals(d); return t.kcal <= s.kcalMax && t.kcal >= s.kcalMin * 0.85 && t.p >= s.protein * 0.9; }).length / fdays.length : null;
+    const adher = fdays.length ? fdays.filter(d => { const t = foodTotals(d); const kr = kcalRange(d, s); return t.kcal <= kr.max && t.kcal >= kr.min * 0.85 && t.p >= s.protein * 0.9; }).length / fdays.length : null;
     let rtPlan = 0, rtDoneN = 0, cPlan = 0, cDone = 0, swimsN = 0;
     for (const d of range(ws, we)) {
       const p = planFor(d, s);
-      if (p.rt) { rtPlan++; if (rtDone(d)) rtDoneN++; }
-      if (p.tm && !p.tmOptional) { cPlan++; if (tmOn(d)) cDone++; }
-      if (p.swim) { cPlan++; if (swimOn(d)) cDone++; }
-      if (swimOn(d)) swimsN++;
+      if (p.rt) { rtPlan++; if (rtDoneAny(d)) rtDoneN++; }
+      if (p.tm && !p.tmOptional) { cPlan++; if (tmAny(d)) cDone++; }
+      if (p.swim) { cPlan++; if (swimAny(d)) cDone++; }
+      if (swimAny(d)) swimsN++;
     }
-    const ck = days.map(checkin).filter(Boolean);
+    const ck = days.map(d => checkin(d) || (hkOK() && HK.metric('sleep', d) ? { sleep: HK.metric('sleep', d).v } : null)).filter(Boolean);
     const avgSleep = ck.filter(c => c.sleep > 0).length ? ck.filter(c => c.sleep > 0).reduce((a, c) => a + +c.sleep, 0) / ck.filter(c => c.sleep > 0).length : null;
     const rec = days.map(d => recovery(d).status).filter(x => x !== 'none');
     const meas = Store.list('measure', r => r.date >= ws && r.date <= we && r.data.waist > 0);
@@ -336,12 +390,13 @@ const C = (() => {
     workouts().filter(w => w.date >= ws && w.date <= we && w.data.done).forEach(w => (w.data.exercises || []).forEach(e => { (e.sets || []).forEach(st => { if (st.pr) prs++; }); }));
     const score = days.length ? days.reduce((a, d) => a + dayScore(d).pct, 0) / days.length : null;
     const weighDays = days.filter(d => Store.get('weight:' + d)).length;
-    const st = days.map(stepsOn).filter(x => x > 0);
-    return { ws, we, days, avgW, prevW, prev2, dW: avgW != null && prevW != null ? avgW - prevW : null, pctW: avgW != null && prevW ? (prevW - avgW) / prevW * 100 : null,
+    const st = days.map(d => stepsEff(d).v).filter(x => x > 0);
+    const cheatIn = range(ws, we).filter(d => isCheatDay(d, s));
+    return { ws, we, days, cheatIn, avgW, prevW, prev2, dW: avgW != null && prevW != null ? avgW - prevW : null, pctW: avgW != null && prevW ? (prevW - avgW) / prevW * 100 : null,
       waist, prevWaist, dWaist: waist != null && prevWaist != null ? waist - prevWaist : null, avgK, avgP, adher, foodDays: fdays.length, rtPlan, rtDone: rtDoneN, cPlan, cDone, swims: swimsN,
       avgSleep, rec, prs, score, weighDays, avgSteps: st.length ? st.reduce((a, b) => a + b, 0) / st.length : null,
       proteinDays: days.filter(d => foodTotals(d).p >= s.protein * 0.9).length, waterDays: days.filter(d => waterMl(d) >= waterTarget(d, s)).length,
-      sleepDays: days.filter(d => checkin(d) && +checkin(d).sleep >= 7).length };
+      sleepDays: days.filter(d => (checkin(d) && +checkin(d).sleep >= 7) || (!checkin(d) && hkOK() && (HK.metric('sleep', d) || {}).v >= 7)).length };
   }
   function assess(wd) {
     const out = [];
@@ -357,6 +412,7 @@ const C = (() => {
       else if (wd.pctW != null && wd.pctW > -0.3) out.push({ cls: 'info', t: 'Small change this week (' + wd.pctW.toFixed(2) + '%). One week is noise — judge again next Friday before changing anything.' });
       else if (wd.pctW != null) out.push({ cls: 'info', t: 'Weekly average up ' + Math.abs(wd.pctW).toFixed(2) + '%. Check for water factors (salt, late heavy meal, soreness, creatine start). Do not cut calories on one week.' });
     }
+    if (wd.cheatIn && wd.cheatIn.length) out.push({ cls: 'info', t: 'Cheat meal week (' + fmt(wd.cheatIn[0]) + '). Expect the scale to jump 1–2 kg for 2–3 days from salt, carbs and water — the 7-day average and next week\u2019s figure are what count. Average intake this week includes the planned cheat day.' });
     if (wd.rtPlan && wd.rtDone < wd.rtPlan) out.push({ cls: 'info', t: 'Resistance sessions ' + wd.rtDone + '/' + wd.rtPlan + '. What blocked the missed one(s)? Plan the fix (gym bag in car, go straight from work).' });
     if (wd.avgSleep != null && wd.avgSleep < 6.5) out.push({ cls: 'warn', t: 'Average sleep ' + wd.avgSleep.toFixed(1) + ' h. Sleep is a fat-loss and recovery lever — protect a 7 h window before adding training.' });
     if (wd.rec.filter(x => x === 'red').length >= 2) out.push({ cls: 'bad', t: 'Two or more red recovery days. Consider a lighter week (−30% volume).' });
@@ -376,7 +432,7 @@ const C = (() => {
     const dKg = tr[tr.length - 1].kg - tr[0].kg;
     const tdee = Math.round(avgK - dKg * 7700 / daysSpan);
     const ratePerWk = -dKg / daysSpan * 7;
-    return { ready: true, tdee, avgK: Math.round(avgK), ratePerWk, suggested: Math.round((tdee - s.deficit) / 50) * 50 };
+    return { ready: true, tdee, avgK: Math.round(avgK), ratePerWk, suggested: Math.round((tdee - s.deficit) / 50) * 50 - (s.cheatOn ? s.cheatBank : 0) };
   }
 
   /* ---------- daily message ---------- */
@@ -385,6 +441,9 @@ const C = (() => {
     const msgs = [];
     if (day < 1) return 'Day 1 is ' + fmtLong(s.start) + ' — ' + (1 - day) + ' day' + (1 - day > 1 ? 's' : '') + ' to go. Use them to rehearse: weigh in, log one full day of food, pack the gym bag.';
     if (day > PROGRAM_DAYS) return 'Day ' + day + '. The 300 days are done — the habits stay. Set your next goal in Settings.';
+    const ch = cheat(date);
+    if (ch.on && ch.today) return 'Day ' + day + '. Cheat meal day — budget ' + ch.dayTarget.toLocaleString() + ' kcal for the whole day (' + ch.bank.toLocaleString() + ' banked). One great meal, not a whole day off. Protein still matters.';
+    if (ch.on && ch.daysTo > 0 && ch.daysTo <= 3) msgs.push('Cheat meal in ' + ch.daysTo + ' day' + (ch.daysTo > 1 ? 's' : '') + ' — about ' + ch.mealBudget.toLocaleString() + ' kcal available for it if you stay on target until then.');
     if (MILESTONE_DAYS.includes(day)) msgs.push('Day ' + day + '. Milestone day — ' + day + ' days of showing up. Look how far the trend has moved.');
     if (p.rest) msgs.push('Day ' + day + '. Rest day — and review day. Ten honest minutes on the weekly review sets up the next 6.');
     if (p.phase.key === 'baby') msgs.push('Day ' + day + '. New-baby phase: any session counts, maintenance calories are the plan. Family first, consistency second, nothing third.');
@@ -394,7 +453,8 @@ const C = (() => {
     const wk = weekData(ws);
     if (wk.rtPlan && wk.rtDone > 0) msgs.push('You have completed ' + wk.rtDone + ' of ' + wk.rtPlan + ' scheduled resistance sessions this week.');
     if (st.streak >= 3) msgs.push('Day ' + day + '. ' + st.streak + '-day consistency streak — consistency is becoming your strongest muscle.');
-    if (p.rt && !rtDone(date)) msgs.push('Day ' + day + '. ' + SESSION_NAMES[p.rt] + ' day. Bag in the car, straight from work — remove the decision.');
+    if (p.rt && rtWatch(date) && !rtDone(date)) msgs.push('Apple Watch logged your strength session — add your sets in Train to track progression.');
+    if (p.rt && !rtDoneAny(date)) msgs.push('Day ' + day + '. ' + SESSION_NAMES[p.rt] + ' day. Bag in the car, straight from work — remove the decision.');
     if (st.lostKg >= 1) msgs.push('Trend weight is ' + st.lostKg.toFixed(1) + ' kg below your start. The trend, not the daily number, is the truth.');
     const nxt = MILESTONE_DAYS.find(m => m > day); if (nxt && nxt - day <= 5) msgs.push(nxt - day + ' days to the Day-' + nxt + ' milestone.');
     if (!msgs.length) msgs.push('Day ' + day + '. ' + p.phase.name + ' phase. One good day at a time.');
@@ -412,10 +472,11 @@ const C = (() => {
   }
 
   return { iso, today, parse, addDays, diff, dow, fmt, fmtLong, weekStart, range, S, saveS, DEFAULTS,
+    cheat, isCheatDay, nextCheat, cheatBankUntil, kcalRange, cheatBase,
     dayNum, weekNum, phases, phaseFor, planFor, templateFor,
     foods, foodTotals, waterMl, waterTarget, caffeine, mifflin, macroSplit,
     weights, avgIn, roll7, trendSeries, weightSummary, measures, latestMeasure,
     e1rm, workouts, workoutOn, rtDone, exHistory, lastPerf, bestBefore, sessionBest, volume, progressHint, fmtKg,
     tmOn, swimOn, stepsOn, checkin, bpList, bpCategory, recovery, rhrBaseline,
-    suppsDue, suppLog, suppsComplete, checklist, dayScore, dayHasData, dayXP, stats, badges, weekData, assess, adaptiveTDEE, message, challenge };
+    suppsDue, suppLog, stepsEff, rtDoneAny, tmAny, swimAny, rtWatch, suppsComplete, checklist, dayScore, dayHasData, dayXP, stats, badges, weekData, assess, adaptiveTDEE, message, challenge };
 })();

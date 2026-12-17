@@ -60,6 +60,7 @@ const Store = (() => {
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2));
 
   function get(id) { const r = mem.get(id); return r && !r.deleted ? r : null; }
+  function raw(id) { return mem.get(id) || null; }
   let idx = null; // kind -> sorted array; kind|date -> array (rebuilt lazily after changes)
   function buildIdx() {
     idx = new Map();
@@ -90,6 +91,13 @@ const Store = (() => {
     if (!opts.silent) emit();
     if (!opts.fromServer) scheduleSync();
     return r;
+  }
+  async function putMany(recs) {
+    const now = nowISO(); const out = [];
+    for (const rec of recs) { const r = { id: rec.id || uuid(), kind: rec.kind, date: rec.date || null, data: rec.data || {}, updated_at: now, deleted: !!rec.deleted, dirty: true }; if (!r.data._t) r.data._t = Date.now(); mem.set(r.id, r); out.push(r); }
+    idx = null;
+    await tx('records', 'readwrite', s => { for (const r of out) s.put(r); });
+    emit(); scheduleSync(); return out.length;
   }
   async function remove(id) {
     const r = mem.get(id); if (!r) return;
@@ -273,6 +281,7 @@ const Store = (() => {
     return { configured: isConfigured(), signedIn: isSignedIn(), email: userEmail(), syncing, lastSync: meta.lastSync, error: meta.syncError, pending, online: navigator.onLine };
   }
 
-  return { init, get, list, byDate, put, remove, putBlob, getBlob, fetchPhoto, onChange, exportAll, exportWithPhotos, importAll, wipeLocal,
+  async function api(path, opts) { if (!isSignedIn()) throw new Error('Sign in to cloud sync first (Settings).'); return rest(path, opts || {}); }
+  return { init, get, raw, putMany, api, userId, list, byDate, put, remove, putBlob, getBlob, fetchPhoto, onChange, exportAll, exportWithPhotos, importAll, wipeLocal,
     cfg, setCfg, clearCfg, signUp, signIn, signOut, sync, onSync, syncState, uuid };
 })();
