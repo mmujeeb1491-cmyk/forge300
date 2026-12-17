@@ -64,7 +64,7 @@ function exCard(w, e, ei) {
   const lp = C.lastPerf(e.ex, w.date, w.id); const hint = C.progressHint(e.ex, e.target, w.date, w.id);
   const best = C.bestBefore(e.ex, w.date, w.id);
   const allDone = e.sets.length && e.sets.every(s => s.done);
-  return `<div class="exc ${allDone ? 'donecard' : ''}">
+  return `<div class="exc ${allDone ? 'donecard' : ''}" data-ei="${ei}">
     <div class="exc-h"><div style="min-width:0"><div class="n">${esc(x.name)}</div><div class="tg">${esc(x.muscle)} · target ${e.target.sets} × ${esc(e.target.reps)} @ ${esc(e.target.rir)} RIR · rest ${Math.round(e.target.rest / 60 * 10) / 10} min${e.target.note ? ' · ' + esc(e.target.note) : ''}</div></div>
       <div class="btns" style="flex-wrap:nowrap"><button class="btn sm ghost" data-act="exInfo" data-ex="${e.ex}" title="Technique">ⓘ</button><button class="btn sm ghost" data-act="swapEx" data-ei="${ei}" title="Swap">⇄</button><button class="btn sm ghost" data-act="rmEx" data-ei="${ei}" title="Remove">✕</button></div></div>
     <div class="prev">${lp ? 'Last (' + C.fmt(lp.date) + '): ' + lp.sets.map(s => s.w + '×' + s.r).join(', ') + ' · best e1RM ' + U.n0(best) + ' kg' : 'First time logging this exercise — start conservatively (~3 RIR).'}${hint ? '<div class="' + (hint.kind === 'up' ? 'lime' : 'dim') + '" style="margin-top:3px">' + esc(hint.text) + '</div>' : ''}</div>
@@ -145,8 +145,7 @@ Object.assign(A.acts, {
     d.done = true; d.end = Date.now(); d.duration = Math.max(1, Math.round((d.end - d.start) / 60000));
     if (d.duration > 240) d.duration = 90;
     await saveW(w); A.rest = { end: 0, total: 0 };
-    U.toast('Workout complete · ' + U.n0(C.volume(w)) + ' kg volume' + (prs.length ? ' · ' + prs.length + ' PR' + (prs.length > 1 ? 's' : '') + '!' : ''));
-    if (prs.length) setTimeout(() => U.toast('🏆 New personal record: ' + esc(prs.join(', ')), 'badge'), 600);
+    if (typeof Motion !== 'undefined') Motion.workoutDone({ name: d.name, prs: prs.length, detail: d.duration + ' min · ' + U.n0(C.volume(w)) + ' kg volume · ' + doneSets + ' sets' + (prs.length ? ' · 🏆 PR: ' + prs.join(', ') : '') });
   },
   wkreopen: async () => { const w = wk(); w.data.done = false; await saveW(w); },
   wkdelete: async () => { const w = wk(); if (await U.confirmBox('Delete workout', 'Delete this entire workout log? This cannot be undone.', 'Delete', true)) { await Store.remove(w.id); A.workoutId = null; U.toast('Workout deleted'); } },
@@ -205,7 +204,8 @@ function renderTimer() {
   const restOn = A.rest.end > 0;
   if (!w && !restOn) { box.innerHTML = ''; return; }
   const left = A.rest.end - Date.now();
-  box.innerHTML = `<div class="timerbar ${restOn ? (left < 0 ? 'over' : 'rest') : ''}">
+  const wasEmpty = !box.firstElementChild, wasRest = box.firstElementChild && !box.firstElementChild.classList.contains('nrest') && /rest|over/.test(box.firstElementChild.className);
+  box.innerHTML = `<div class="timerbar ${restOn ? (left < 0 ? 'over' : 'rest') : 'nrest'} ${wasEmpty ? 'in' : ''} ${restOn && !wasRest ? 'swap' : ''}">
     <div><div class="tiny dim" style="font-weight:700;letter-spacing:.06em">${restOn ? (left < 0 ? 'REST OVER' : 'REST') : 'WORKOUT'}</div><div class="tt" id="tt">${restOn ? fmtDur(Math.abs(left)) : fmtDur(Date.now() - w.data.start)}</div></div>
     <div style="flex:1">${restOn ? U.bar(1 - Math.max(0, left) / A.rest.total) : '<div class="small muted">' + esc(w.data.name) + ' · tap ✓ after each set to start rest</div>'}</div>
     ${restOn ? '<button class="btn sm" data-act="restAdj" data-s="-15">−15</button><button class="btn sm" data-act="restAdj" data-s="30">+30</button><button class="btn sm pri" data-act="restStop">Skip</button>' : (A.view !== 'train' ? '<button class="btn sm pri" data-act="go" data-v="train">Open</button>' : '')}</div>`;

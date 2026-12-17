@@ -22,7 +22,7 @@ function shell() {
   $('#side').innerHTML = '<div class="brand"><div class="brand-mark">F3</div>FORGE 300</div>' + NAV.map(n => '<button data-act="go" data-v="' + n[0] + '" class="' + (v === n[0] ? 'on' : '') + '">' + U.I[n[2]] + n[1] + '</button>').join('') + '<div class="grow"></div>' + syncChip();
   const bn = [['home', 'Home', 'home'], ['food', 'Food', 'food'], ['fab'], ['train', 'Train', 'train'], ['more', 'More', 'more']];
   $('#bottomnav').innerHTML = bn.map(n => n[0] === 'fab' ? '<button class="fab" data-act="quickadd" aria-label="Quick add"><span>+</span></button>' :
-    '<button data-act="go" data-v="' + n[0] + '" class="' + (v === n[0] || (n[0] === 'more' && MORE.includes(v)) ? 'on' : '') + '">' + U.I[n[2]] + n[1] + '</button>').join('');
+    '<button data-act="go" data-v="' + n[0] + '" class="' + (v === n[0] || (n[0] === 'more' && MORE.includes(v)) ? 'on' + (A._navFresh ? ' just' : '') : '') + '">' + U.I[n[2]] + n[1] + '</button>').join('');
   const td = C.today(), isT = A.date === td;
   $('#datenav').innerHTML = '<span class="syncdot ' + syncCls() + '" title="' + esc(syncTitle()) + '" style="margin:0 6px"></span><button data-act="dprev" aria-label="Previous day">‹</button><span class="dlabel" data-act="dpick">' + (isT ? 'Today' : A.date === C.addDays(td, -1) ? 'Yesterday' : C.fmt(A.date, { weekday: 'short', day: 'numeric', month: 'short' })) + '</span><button data-act="dnext" aria-label="Next day" ' + (A.date >= td ? 'disabled style="opacity:.3"' : '') + '>›</button>';
 }
@@ -31,11 +31,15 @@ function syncTitle() { const s = Store.syncState(); if (!s.configured) return 'L
 function syncChip() { const s = Store.syncState(); return '<div class="small dim" style="padding:8px 12px"><span class="syncdot ' + syncCls() + '"></span> ' + esc(syncTitle()) + '</div>'; }
 
 function render() {
+  const key = A.view + '|' + (A.tab[A.view] || '') + '|' + A.date + '|' + (A.workoutId || '');
+  const fresh = key !== A._lastKey; A._navFresh = A.view !== A._lastView; A._lastKey = key; A._lastView = A.view;
   shell();
   const fn = A.views[A.view] || A.views.home;
   const el = $('#view');
-  el.innerHTML = '<div class="fadein">' + fn() + '</div>';
-  U.animateRings(el);
+  const M = typeof Motion !== 'undefined' ? Motion : null;
+  const snap = fresh || !M ? {} : M.snapshot(el);
+  el.innerHTML = '<div class="page">' + fn() + '</div>';
+  if (M) M.apply(el, snap, fresh); else U.animateRings(el);
   if (A.after) { const f = A.after; A.after = null; f(); }
   renderTimer();
   checkBadges();
@@ -100,8 +104,7 @@ function checkBadges() {
     const known = new Set(rec.data.ids || []);
     const fresh = on.filter(id => !known.has(id));
     if (fresh.length) {
-      if (badgeInit && fresh.length <= 2) fresh.forEach(id => { const b = BADGES.find(x => x.id === id); U.toast('<b>Badge unlocked: ' + esc(b.name) + '</b><div class="small muted">' + esc(b.desc) + '</div>', 'badge'); });
-      else if (badgeInit) U.toast('<b>' + fresh.length + ' badges unlocked</b><div class="small muted">' + esc(fresh.map(id => BADGES.find(x => x.id === id).name).join(' · ')) + '</div>', 'badge');
+      if (badgeInit && typeof Motion !== 'undefined') Motion.badges(fresh.map(id => BADGES.find(x => x.id === id)));
       Store.put({ id: 'badgestate', kind: 'meta', data: { ids: [...known, ...fresh] } }, { silent: true });
     }
     badgeInit = true;
@@ -109,8 +112,15 @@ function checkBadges() {
 }
 
 /* ================= HOME ================= */
+function maybeMilestone(day, d) {
+  if (d !== C.today() || !MILESTONE_DAYS.includes(day)) return;
+  try { const k = 'f3-ms-' + day; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) { return; }
+  if (typeof Motion !== 'undefined') setTimeout(() => Motion.milestone(day), 600);
+}
 A.views.home = () => {
-  const s = C.S(), d = A.date, p = C.planFor(d, s), day = p.day, st = C.stats(), sc = C.dayScore(d), ft = C.foodTotals(d), ws = C.weightSummary();
+  const s = C.S(), d = A.date, p = C.planFor(d, s), day = p.day;
+  maybeMilestone(day, d);
+  const st = C.stats(), sc = C.dayScore(d), ft = C.foodTotals(d), ws = C.weightSummary();
   const pct = Math.max(0, Math.min(1, day / PROGRAM_DAYS));
   const phs = C.phases(s);
   const pb = phs.map(ph => { const len = ph.to - ph.from + 1; const done = Math.max(0, Math.min(1, (day - ph.from + 1) / len)); return '<div style="flex:' + len + '" title="' + esc(ph.name) + '"><i style="transform:scaleX(' + done + ')"></i></div>'; }).join('');
@@ -199,7 +209,7 @@ A.views.home = () => {
       <div class="grid g3" style="margin-top:14px;gap:8px">
         ${mini('Workout streak', st.workoutStreak)}${mini('Nutrition streak', st.nutritionStreak)}${mini('Badges', C.badges().filter(b => b.on).length + '/' + BADGES.length)}
       </div>
-      <div class="mstones">${(() => { const last = MILESTONE_DAYS[MILESTONE_DAYS.length - 1]; return '<div class="fill" style="width:calc((100% - 24px) * ' + Math.max(0, Math.min(1, day / last)) + ')"></div>'; })()}
+      <div class="mstones">${(() => { const last = MILESTONE_DAYS[MILESTONE_DAYS.length - 1]; return '<div class="fill" data-anim-width style="width:calc((100% - 24px) * ' + Math.max(0, Math.min(1, day / last)) + ')"></div>'; })()}
         ${[30, 60, 90, 180, 300].map(m => `<div class="mstone ${day >= m ? 'on' : ''}" style="position:absolute;left:calc((100% - 26px) * ${m / 300})"><div class="dot">${day >= m ? '✓' : ''}</div><div class="ml">D${m}</div></div>`).join('')}
         <div style="height:46px"></div>
       </div>
@@ -239,7 +249,7 @@ function homeWatch(d) {
     ${last ? '<div class="small muted" style="margin-top:8px">Latest workout: <b>' + esc(last.name) + '</b> · ' + C.fmt(last.date) + ' ' + esc(last.start ? last.start.time : '') + ' · ' + U.n0(last.durMin) + ' min' + (last.kcal != null ? ' · ' + U.n0(last.kcal) + ' kcal' : '') + (last.avgHR ? ' · avg ' + U.n0(last.avgHR) + ' bpm' : '') + '</div>' : ''}</div>`;
 }
 function kpi(l, v, unit, d, cls) { return '<div class="card kpi"><div class="l">' + esc(l) + '</div><div class="v num ' + (cls || '') + '">' + v + '<small>' + esc(unit || '') + '</small></div><div class="d dim">' + esc(d || '') + '</div></div>'; }
-function mini(l, v) { return '<div style="background:var(--bg2);border-radius:12px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800" class="num">' + v + '</div><div class="tiny dim" style="text-transform:uppercase;letter-spacing:.05em;font-weight:650">' + esc(l) + '</div></div>'; }
+function mini(l, v) { return '<div style="background:var(--bg2);border-radius:12px;padding:10px;text-align:center"><div style="font-size:20px;font-weight:800" class="num mv">' + v + '</div><div class="tiny dim" style="text-transform:uppercase;letter-spacing:.05em;font-weight:650">' + esc(l) + '</div></div>'; }
 A.kpi = kpi; A.mini = mini;
 
 /* ================= WEIGHT / WATER / STEPS quick forms ================= */

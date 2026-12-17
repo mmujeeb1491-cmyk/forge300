@@ -16,7 +16,7 @@ const U = (() => {
     el.className = 'toast ' + (kind || 'ok');
     el.innerHTML = (kind === 'badge' ? '<span style="font-size:20px">🏅</span>' : kind === 'err' ? '<span class="red">●</span>' : '<span class="lime">●</span>') + '<div>' + msg + '</div>';
     $('#toasts').appendChild(el);
-    setTimeout(() => { el.style.transition = 'opacity .4s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 400); }, kind === 'badge' ? 4200 : 2600);
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, kind === 'badge' ? 4200 : 2600);
   }
 
   /* ---------- modal sheet ---------- */
@@ -30,11 +30,11 @@ const U = (() => {
     if (opts.onMount) opts.onMount(m.querySelector('.sheet'));
     return m.querySelector('.sheet');
   }
-  function close() { $('#modal').innerHTML = ''; if (onCloseCb) { const f = onCloseCb; onCloseCb = null; f(); } }
+  function close() { (typeof Motion !== 'undefined' ? Motion.closeOverlay($('#modal')) : ($('#modal').innerHTML = '')); if (onCloseCb) { const f = onCloseCb; onCloseCb = null; f(); } }
   function confirmBox(title, text, okLabel, danger) {
     return new Promise(res => {
       const sh = modal(title, '<p class="muted" style="margin:0">' + text + '</p><div class="btns" style="justify-content:flex-end"><button class="btn" data-c="0">Cancel</button><button class="btn ' + (danger ? 'danger' : 'pri') + '" data-c="1">' + esc(okLabel || 'OK') + '</button></div>', { onClose: () => res(false) });
-      sh.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { onCloseCb = null; $('#modal').innerHTML = ''; res(b.dataset.c === '1'); });
+      sh.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { onCloseCb = null; (typeof Motion !== 'undefined' ? Motion.closeOverlay($('#modal')) : ($('#modal').innerHTML = '')); res(b.dataset.c === '1'); });
     });
   }
 

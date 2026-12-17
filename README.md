@@ -135,12 +135,47 @@ Free-tier note: Supabase pauses free projects after about a week with **no activ
 | Backup | JSON download → erase → restore → all records back | ✅ |
 | CSV | Export downloads a valid CSV | ✅ |
 | Persistence | Reload keeps data (IndexedDB) | ✅ |
+| Animations (v1.3) | Tested on mobile 390×844, desktop 1440×900 and with Reduce Motion on: page-enter on navigation only; ring sweeps from empty (308→171 over ~1 s) and from previous value on change (water 266→206); count-up 84→1,200; only newly done checklist item/set animates; exercise glow; timer slide-in and rest swap; workout-complete card removed after ~3 s; ordinary badge = no confetti, significant badge and Day-30 milestone = confetti (shown once), canvas removed; modal close→open swap; typing kept during background refresh; reduced motion → no animation, no confetti, final values instantly | ✅ |
 | Cheat meal | Defaults 2,700 / P200 C295 F80 (= 2,700 kcal); cheat days every 14 from 1 Jan; bank 7×100 − 2×150 overs + 0 for unlogged day = 400 (correct); 3-day projection 700; cheat-day budget 3,500 with live “left”; next cycle resets; settings move date / change bank (normal day 2,650) / switch off (2,800) | ✅ |
 | Offline | Service worker installed; app loads with network off | ✅ |
 | Sync (mock server) | Phone creates account → laptop signs in and sees data and photo → laptop edit reaches phone → phone delete reaches laptop → offline entry uploads on reconnect → wrong password shows error | ✅ |
 | Performance | Home renders in ~15 ms with 70 days of full data | ✅ |
 
 **Not testable from here:** a live Supabase project (sync was tested against a local server that copies the Supabase endpoints the app uses) and a physical iPhone. After setup, do a 2-minute check: log a weight on the phone → laptop Settings → *Sync now* → confirm it appears.
+
+---
+
+## Changelog
+
+### v1.3 — Motion and polish (17 Dec 2026)
+This release only adds animation. Nothing changes in features, data, calculations, Supabase schema, sync or offline behaviour, and your existing entries load as they are.
+
+| Area | What's new |
+|---|---|
+| Page transitions | Short fade + rise when you change section, tab or date. Cards cascade in 32 ms apart. Data updates (logging water, ticking a set) **no longer replay the whole page animation**, so there's no flicker while you log. |
+| Rings and bars | Calorie, protein, carb, fat, water and progress rings sweep in on page load. When a value changes they animate **from the old value to the new one** instead of restarting from zero. Progress bars, the phase timeline and the milestone line grow in. |
+| Numbers | Stats count up on page load (KPIs, ring centres, mini stats, Day number, checklist score). When data changes, only the numbers that changed tick to their new value. Formatting (commas, decimals, units) is kept. |
+| Checklist | Only the item you just completed pops with a lime ring pulse. Already-done items stay still. |
+| Workouts | Ticking a set pops the ✓ and flashes that row lime. Finishing every set of an exercise gives the card a glow. The workout and rest timer bar slides up when it first appears, rest time fades in, and the "rest over" time pulses amber. **Finish workout** shows a "Workout complete" card with a drawn check mark (duration, volume, sets, PRs), plus a small sparkle burst only when you set a PR. |
+| Achievements | Unlocking a badge shows a medal card (spin-in + light sweep). **Confetti only for significant milestones:** Day 30/60/90/100/180/300, 5/10/20/30 kg lost, waist −10 cm, 30-day streak, 50/100/200 workouts, 1 km swim. Reaching Day 30/60/90/100/180/300 also shows a one-time milestone card with confetti on Home. Badge icons pop in on the Achievements page. |
+| Buttons and interactions | Tap feedback (press scale) on buttons, tiles, checklist rows, food items, list rows, chips and nav. On desktop with a mouse: buttons lift, primary buttons glow, tiles rise, and badges and photos react to hover. The bottom nav has an animated active indicator. |
+| Modals and panels | Sheets slide up and now **slide away when closed** (the next sheet can open instantly). Expandable panels ("Edit nutrition values" etc.) fade in. Toasts slide away. |
+| Accessibility | If iPhone **Settings → Accessibility → Motion → Reduce Motion** (or the macOS/Windows equivalent) is on, page, ring, number and celebration animations and confetti are all switched off. Values appear instantly, and celebration cards appear without movement. |
+| Layout fix | On narrow phones "/ 300" now sits under the Day number instead of wrapping awkwardly. |
+
+**Performance:** CSS transitions and keyframes only, plus one small canvas for confetti (about 2 s, then removed). No animation libraries; `js/motion.js` is ≈10 KB. Animations only change transform, opacity, stroke offset, width and display text, never inputs. Measured in headless Chrome: page render 3–5 ms, frame time 16.7 ms median and 16.8 ms p95 during a page transition (a steady 60 fps). A real iPhone will differ slightly. Typing in a set field while data refreshes in the background keeps your focus and what you typed.
+
+**Files changed:** `js/motion.js` (new), `css/styles.css`, `js/app.js`, `js/app2.js`, `js/ui.js`, `index.html`, `sw.js`, `README.md`.
+
+**Files needing special handling:**
+- **Upload the new `js/motion.js`.** `index.html` loads it. If it's missing, the app still works but without animations.
+- **Upload `sw.js` too.** Its cache version moved to `forge300-v4`, which makes phones pick up the new files. After uploading, fully close and reopen the app (twice if it still looks unchanged).
+- No Supabase SQL changes, so don't re-run anything. Your data is untouched.
+
+### v1.2 — Fortnightly cheat meal (17 Dec 2026)
+Calorie bank: normal days 2,700 kcal and cheat day = 2,800 + banked kcal, with a countdown, free-calorie estimate, cheat-meal slot and settings. See section 7a.
+
+### v1.0 — First release (16 Dec 2026)
 
 ---
 
@@ -155,6 +190,7 @@ js/data.js             programme, phases, exercise library, food library, supple
 js/store.js            local IndexedDB store + Supabase REST sync
 js/calc.js             all calculations (phases, nutrition, trends, e1RM, recovery, scores, reviews, TDEE)
 js/ui.js               charts, rings, modals, toasts, validation, export
+js/motion.js           animation layer: page transitions, ring/bar/number tweening, celebrations, confetti, reduced-motion
 js/app.js, js/app2.js  screens
 supabase.sql           database + photo bucket + security policies
 ```

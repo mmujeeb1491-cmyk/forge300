@@ -1,6 +1,6 @@
 /* FORGE 300 service worker — caches the app shell so it opens offline. Data lives in IndexedDB. */
-const CACHE = 'forge300-v3';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './css/styles.css', './js/data.js', './js/store.js', './js/calc.js', './js/ui.js', './js/app.js', './js/app2.js',
+const CACHE = 'forge300-v4';
+const SHELL = ['./', './index.html', './manifest.webmanifest', './css/styles.css', './js/data.js', './js/store.js', './js/calc.js', './js/ui.js', './js/motion.js', './js/app.js', './js/app2.js',
   './icons/icon-180.png', './icons/icon-192.png', './icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
