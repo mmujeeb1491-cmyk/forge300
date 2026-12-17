@@ -1,4 +1,11 @@
--- FORGE 300 — Supabase schema. Paste this whole file into Supabase → SQL Editor → New query → Run.
+-- ============================================================================================
+-- INITIAL SETUP ONLY. Run this ONCE, in a NEW, EMPTY Supabase project, the first time you set up sync.
+-- DO NOT run it against a project that FORGE 300 already uses. Upgrades (v1.2, v1.3, v1.4, v1.4.1)
+-- need NO database, policy or storage changes. Re-running it drops and re-creates your security
+-- policies and resets the photos bucket to private. It does not delete records, but it is unnecessary
+-- and would overwrite any policy changes you made yourself.
+-- ============================================================================================
+-- FORGE 300 — Supabase schema. (New projects only:) paste this whole file into Supabase → SQL Editor → New query → Run.
 -- Creates one private table for all your entries and one private photo bucket.
 -- Row Level Security means only the signed-in owner can ever read or write their rows/photos.
 

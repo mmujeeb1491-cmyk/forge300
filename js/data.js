@@ -23,7 +23,7 @@ const PHASES = [
 ];
 const DELOAD_WEEKS = [17, 25];
 const LIGHT_WEEKS = [30];
-const MILESTONE_DAYS = [30, 60, 90, 100, 180, 300];
+const MILESTONE_DAYS = [1, 7, 14, 30, 60, 90, 100, 120, 150, 180, 210, 240, 270, 300];
 const BABY_DUE = '2027-07-21';
 
 /* ---------- WEEKLY SCHEDULE (JS getDay: 0 Sun … 6 Sat) ---------- */
@@ -180,7 +180,7 @@ ex('hack_squat', { name: 'Hack Squat', cats: ['legs','lower'], muscle: 'Quads, g
   mistakes: ['Heels lifting.', 'Knees caving in.', 'Bouncing out of the bottom.'], alts: ['leg_press','smith_squat'] });
 ex('leg_press', { name: '45° Leg Press', cats: ['legs','lower'], muscle: 'Quads, glutes', equip: 'Leg press', compound: true, inc: 10,
   steps: ['Feet shoulder-width, mid-plate.', 'Lower until hips are about to roll off the pad.', 'Press through whole foot.'], mistakes: ['Lower back peeling off the seat.', 'Locking knees.'], alts: ['hack_squat','smith_squat'] });
-ex('smith_squat', { name: 'Smith Machine Squat (box)', cats: ['legs','lower'], muscle: 'Quads, glutes', equip: 'Smith + box/bench', compound: true, inc: 5,
+ex('smith_squat', { name: 'Smith Machine Squat', cats: ['legs','lower'], muscle: 'Quads, glutes', equip: 'Smith + box/bench', compound: true, inc: 5,
   steps: ['Feet slightly forward.', 'Sit back to a box at a comfortable height.', 'Stand tall.'], mistakes: ['Depth beyond comfort.'], alts: ['hack_squat','leg_press'] });
 ex('leg_extension', { name: 'Leg Extension', cats: ['legs','lower'], muscle: 'Quads', equip: 'Leg extension machine', inc: 5,
   steps: ['Knee aligned with machine pivot.', 'Extend, squeeze 1 s.', 'Lower in 2–3 s.'], mistakes: ['Kicking with momentum.'], alts: ['leg_press'] });
@@ -326,7 +326,7 @@ const SUPP_GUIDE = [
 
 /* ---------- BADGES ---------- */
 // fn receives stats object computed in app.js
-const BADGES = [
+let BADGES = [
   { id: 'first_entry',  name: 'First Entry',          icon: '◆', desc: 'Log anything for the first time', test: s => s.daysLogged >= 1 },
   { id: 'streak7',      name: 'Seven-Day Streak',     icon: '7', desc: '7-day consistency streak', test: s => s.bestStreak >= 7 },
   { id: 'streak30',     name: 'Thirty-Day Streak',    icon: '30', desc: '30-day consistency streak', test: s => s.bestStreak >= 30 },

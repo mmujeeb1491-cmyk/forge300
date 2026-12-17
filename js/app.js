@@ -10,12 +10,12 @@ const { esc, $, $$ } = U;
 
 /* ================= NAV / SHELL ================= */
 const NAV = [
-  ['home', 'Home', 'home'], ['food', 'Food', 'food'], ['train', 'Train', 'train'], ['body', 'Body', 'body'],
+  ['home', 'Home', 'home'], ['transform', 'My Transformation', 'spark'], ['food', 'Food', 'food'], ['train', 'Train', 'train'], ['body', 'Body', 'body'],
   ['cardio', 'Cardio & Swim', 'cardio'], ['recovery', 'Recovery & BP', 'heart'], ['supps', 'Supplements', 'supps'],
-  ['review', 'Weekly Review', 'chart'], ['awards', 'Achievements', 'award'], ['library', 'Exercise Library', 'book'], ['settings', 'Settings & Data', 'cog']
+  ['review', 'Weekly Review', 'chart'], ['library', 'Exercise Library', 'book'], ['settings', 'Settings & Data', 'cog']
 ];
-const MORE = ['cardio', 'recovery', 'supps', 'review', 'awards', 'library', 'settings'];
-const MORE_SUB = { cardio: 'Treadmill, swimming, sauna & steam, steps', recovery: 'Daily check-in, recovery status, blood pressure log', supps: 'Daily checklist, adherence, evidence guide', review: 'Friday review, trends, adaptive TDEE', awards: 'Levels, badges, streaks, milestones', library: 'Searchable exercises with technique & swaps', settings: 'Profile, targets, cloud sync, backup & export' };
+const MORE = ['transform', 'library', 'cardio', 'recovery', 'supps', 'review', 'settings'];
+const MORE_SUB = { transform: 'Journey timeline, body & strength analytics, photos, reports, achievements', cardio: 'Treadmill, swimming, sauna & steam, steps', recovery: 'Daily check-in, recovery status, blood pressure log', supps: 'Daily checklist, adherence, evidence guide', review: 'Friday review, trends, adaptive TDEE', awards: 'Levels, badges, streaks, milestones', library: 'Searchable exercises with technique & swaps', settings: 'Profile, targets, cloud sync, backup & export' };
 
 function shell() {
   const v = A.view;
@@ -71,6 +71,7 @@ window.addEventListener('popstate', () => { const v = location.hash.slice(1); if
 Object.assign(A.acts, {
   go: el => go(el.dataset.v),
   tab: el => { A.tab[el.dataset.v] = el.dataset.t; render(); },
+  goTf: el => go('transform', el.dataset.t || 'overview'),
   dprev: () => { A.date = C.addDays(A.date, -1); render(); },
   dnext: () => { if (A.date < C.today()) { A.date = C.addDays(A.date, 1); render(); } },
   dpick: () => {
@@ -114,6 +115,7 @@ function checkBadges() {
 /* ================= HOME ================= */
 function maybeMilestone(day, d) {
   if (d !== C.today() || !MILESTONE_DAYS.includes(day)) return;
+  const a = C.badges().find(b => b.id === 'day' + day); if (!a || !a.on) return; // only when earned through recorded activity
   try { const k = 'f3-ms-' + day; if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch (e) { return; }
   if (typeof Motion !== 'undefined') setTimeout(() => Motion.milestone(day), 600);
 }
@@ -133,8 +135,9 @@ A.views.home = () => {
   const lvlPct = st.levelNext ? (st.xp - st.levelFloor) / (st.levelNext - st.levelFloor) : 1;
   const msDone = MILESTONE_DAYS.filter(m => day >= m);
   const sessName = p.rt ? SESSION_NAMES[p.rt] : (p.rest ? 'Full rest' : 'Resistance rest');
+  const unconf = !s.profileConfirmed || !s.targetsConfirmed;
 
-  return `
+  return `${unconf ? '<div class="note warn" style="margin-bottom:14px"><b>Set up your profile and targets.</b> ' + (!s.profileConfirmed ? 'Your start date, start weight and body details are not set. ' : '') + (!s.targetsConfirmed ? 'The calorie and macro targets shown are placeholders only, not a plan for you. ' : '') + '<button class="btn sm" style="margin-top:8px" data-act="go" data-v="settings">Open Settings ›</button></div>' : ''}
   <div class="card hero">
     <div class="hero-row">
       ${U.ring(pct, 124, 11, 'var(--lime)', '<b class="num">' + Math.round(pct * 100) + '%</b>', 'complete')}
@@ -145,7 +148,7 @@ A.views.home = () => {
       </div>
     </div>
     <div class="phasebar">${pb}</div>
-    <div class="phase-legend"><span>Day 1 · ${C.fmt(s.start)}</span><span>Ramadan</span><span>Baby due · D${C.dayNum(s.babyDue, s)}</span><span>Day 300 · ${C.fmt(C.addDays(s.start, 299))}</span></div>
+    <div class="phase-legend"><span>Day 1 · ${C.fmt(s.start)}</span><span>Ramadan</span>${C.babyActive(s) ? '<span>Baby due · D' + C.dayNum(s.babyDue, s) + '</span>' : ''}<span>Day 300 · ${C.fmt(C.addDays(s.start, 299))}</span></div>
   </div>
 
   <div class="quick" style="margin-top:14px">
@@ -184,8 +187,8 @@ A.views.home = () => {
     ${kpi('Starting weight', U.n1(ws.start), 'kg', 'Day 1 · ' + C.fmt(s.start))}
     ${kpi('Total lost', ws.lost != null ? U.n1(ws.lost) : '—', 'kg', ws.lost != null && ws.start ? (ws.lost / ws.start * 100).toFixed(1) + '% of start' : 'From 7-day average', ws.lost > 0 ? 'lime' : '')}
     ${kpi(s.targetWeight ? 'Remaining to target' : 'Weekly average', s.targetWeight ? (ws.r7 != null ? U.n1(ws.r7 - s.targetWeight) : '—') : U.n1(ws.thisWk), 'kg', s.targetWeight ? 'Target ' + s.targetWeight + ' kg' : (ws.wkDelta != null ? U.sign(ws.wkDelta) + ' kg vs last week' : 'This week so far'))}
-    ${kpi('Waist', waist ? U.n1(waist.v) : '—', 'cm', waist ? U.sign(waist.v - s.startWaist) + ' cm since start' : 'Measure weekly')}
-    ${kpi('Belly (navel)', belly ? U.n1(belly.v) : '—', 'cm', belly ? U.sign(belly.v - s.startBelly) + ' cm since start' : 'Measure weekly')}
+    ${kpi('Waist', waist ? U.n1(waist.v) : '—', 'cm', waist ? (s.startWaist ? U.sign(waist.v - s.startWaist) + ' cm since start' : 'Set start waist in Settings') : 'Measure weekly')}
+    ${kpi('Belly (navel)', belly ? U.n1(belly.v) : '—', 'cm', belly ? (s.startBelly ? U.sign(belly.v - s.startBelly) + ' cm since start' : 'Set start belly in Settings') : 'Measure weekly')}
     ${kpi('This week avg', U.n1(ws.thisWk), 'kg', ws.wkDelta != null ? U.sign(ws.wkDelta) + ' kg vs last week' : 'Needs 2 weeks of data')}
     ${kpi('Consistency streak', st.streak, 'days', 'Best ' + st.bestStreak + ' · ≥60% checklist', 'lime')}
   </div>
@@ -204,13 +207,13 @@ A.views.home = () => {
       ${U.bar(ch.pct, 'amber')}<div class="tiny dim num" style="margin-top:4px">${U.n0(ch.val)} / ${U.n0(ch.target)}</div>
     </div>
     <div class="card">
-      <div class="card-h"><h3>Progress level</h3><button class="btn sm ghost" data-act="go" data-v="awards">Badges ›</button></div>
+      <div class="card-h"><h3>Progress level</h3><button class="btn sm ghost" data-act="goTf" data-t="achievements">Achievements ›</button></div>
       <div class="lvl"><div class="lv">${st.level}</div><div style="flex:1"><div style="font-weight:750">${esc(st.levelName)}</div><div class="small dim num">${U.n0(st.xp)} XP${st.levelNext ? ' · ' + U.n0(st.levelNext - st.xp) + ' to next level' : ' · max level'}</div>${U.bar(lvlPct)}</div></div>
       <div class="grid g3" style="margin-top:14px;gap:8px">
         ${mini('Workout streak', st.workoutStreak)}${mini('Nutrition streak', st.nutritionStreak)}${mini('Badges', C.badges().filter(b => b.on).length + '/' + BADGES.length)}
       </div>
       <div class="mstones">${(() => { const last = MILESTONE_DAYS[MILESTONE_DAYS.length - 1]; return '<div class="fill" data-anim-width style="width:calc((100% - 24px) * ' + Math.max(0, Math.min(1, day / last)) + ')"></div>'; })()}
-        ${[30, 60, 90, 180, 300].map(m => `<div class="mstone ${day >= m ? 'on' : ''}" style="position:absolute;left:calc((100% - 26px) * ${m / 300})"><div class="dot">${day >= m ? '✓' : ''}</div><div class="ml">D${m}</div></div>`).join('')}
+        ${(() => { const earned = new Set(C.badges().filter(b => b.on).map(b => b.id)); return [30, 60, 90, 180, 300].map(m => `<div class="mstone ${earned.has('day' + m) ? 'on' : ''}" title="${earned.has('day' + m) ? 'Earned' : day >= m ? 'Reached, not earned (needs 80% logged + 70% workouts)' : 'Upcoming'}" style="position:absolute;left:calc((100% - 26px) * ${m / 300})"><div class="dot">${earned.has('day' + m) ? '✓' : ''}</div><div class="ml">D${m}</div></div>`).join(''); })()}
         <div style="height:46px"></div>
       </div>
     </div>
@@ -479,7 +482,8 @@ function manualFood(sh, name, libOnly, existing) {
 }
 
 /* ================= BODY ================= */
-const MEAS = [['waist', 'Waist'], ['belly', 'Belly (navel)'], ['chest', 'Chest'], ['arms', 'Arms'], ['thighs', 'Thighs'], ['hips', 'Hips'], ['neck', 'Neck']];
+const MEAS = [['waist', 'Waist'], ['belly', 'Belly (navel)'], ['chest', 'Chest'], ['shoulders', 'Shoulders'], ['arms', 'Arms'], ['forearms', 'Forearms'], ['thighs', 'Thighs'], ['calves', 'Calves'], ['hips', 'Hips'], ['neck', 'Neck']];
+A.MEAS = MEAS;
 A.views.body = () => {
   const t = tabOf('body', 'weight');
   return '<div class="section" style="margin-top:0"><h2>Body</h2></div>' + tabs('body', [['weight', 'Weight'], ['measure', 'Measurements'], ['photos', 'Progress photos']], 'weight') + (t === 'measure' ? measureView() : t === 'photos' ? photosView() : weightView());
@@ -515,7 +519,7 @@ function measureView() {
     ${U.lineChart([{ pts: ms.filter(m => m.data.waist).map(m => ({ x: m.date, y: +m.data.waist })), color: 'var(--lime)', dots: true }, { pts: ms.filter(m => m.data.belly).map(m => ({ x: m.date, y: +m.data.belly })), color: 'var(--teal)', dots: true }], { empty: 'Save your first measurements.' })}
     <div class="legend"><span><i style="background:var(--lime)"></i>Waist</span><span><i style="background:var(--teal)"></i>Belly</span></div></div>
   <div class="card" style="margin-top:14px"><div class="card-h"><h3>History</h3></div><div class="tblwrap"><table class="tbl num"><tr><th>Date</th>${MEAS.map(m => '<th>' + m[1].split(' ')[0] + '</th>').join('')}</tr>
-    <tr class="dim"><td>Start</td><td>${s.startWaist}</td><td>${s.startBelly}</td><td>${s.startChest || '—'}</td><td>${s.startArms || '—'}</td><td>—</td><td>—</td><td>—</td></tr>
+    <tr class="dim"><td>Start</td>${MEAS.map(m => '<td>' + ({ waist: s.startWaist, belly: s.startBelly, chest: s.startChest, arms: s.startArms })[m[0]] + '</td>').join('').replace(/undefined|null/g, '—')}</tr>
     ${ms.slice().reverse().map(m => '<tr data-act="gomday" data-d="' + m.date + '" style="cursor:pointer"><td>' + C.fmt(m.date) + '</td>' + MEAS.map(k => '<td>' + (m.data[k[0]] || '—') + '</td>').join('') + '</tr>').join('')}</table></div></div>`;
 }
 function photosView() {

@@ -70,7 +70,8 @@ const U = (() => {
       const d = pts.map((p, i) => (i ? 'L' : 'M') + X(C.parse(p.x).getTime()).toFixed(1) + ' ' + Y(p.y).toFixed(1)).join(' ');
       if (s.area && pts.length > 1) g += '<path d="' + d + ' L' + X(C.parse(pts[pts.length - 1].x).getTime()) + ' ' + (H - pb) + ' L' + X(C.parse(pts[0].x).getTime()) + ' ' + (H - pb) + ' Z" fill="' + s.color + '" opacity=".08"/>';
       if (!s.dotsOnly && pts.length > 1) g += '<path d="' + d + '" fill="none" stroke="' + s.color + '" stroke-width="' + (s.width || 2.5) + '" stroke-linejoin="round" stroke-linecap="round"' + (s.dash ? ' stroke-dasharray="' + s.dash + '"' : '') + '/>';
-      if (s.dots || s.dotsOnly || pts.length === 1) for (const p of pts) g += '<circle cx="' + X(C.parse(p.x).getTime()) + '" cy="' + Y(p.y) + '" r="' + (s.r || 3) + '" fill="' + s.color + '" opacity="' + (s.op || 1) + '"><title>' + C.fmt(p.x) + ': ' + (Math.round(p.y * 10) / 10) + '</title></circle>';
+      if (s.dots || s.dotsOnly || pts.length === 1) for (const p of pts) g += '<circle cx="' + X(C.parse(p.x).getTime()) + '" cy="' + Y(p.y) + '" r="' + (s.r || 3) + '" fill="' + s.color + '" opacity="' + (s.op || 1) + '"/>';
+      if (opts.tips !== false && pts.length <= 500) for (const p of pts) g += '<circle class="hit" cx="' + X(C.parse(p.x).getTime()).toFixed(1) + '" cy="' + Y(p.y).toFixed(1) + '" r="10" fill="transparent" data-tip="' + esc((s.name ? s.name + ' · ' : '') + C.fmt(p.x, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + (opts.tipFmt ? opts.tipFmt(p.y, p) : (Math.round(p.y * 10) / 10) + (opts.unit || ''))) + '" data-col="' + s.color + '"/>';
     }
     return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="height:' + (opts.ch || H) + 'px">' + g + '</svg>';
   }
@@ -84,7 +85,7 @@ const U = (() => {
     for (let i = 0; i <= 3; i++) { const v = mx * i / 3, y = pt + (1 - v / mx) * (H - pt - pb); g += '<line class="gl" x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y + '" y2="' + y + '"/><text x="' + (pl - 6) + '" y="' + (y + 3) + '" text-anchor="end">' + (opts.fmt ? opts.fmt(v) : Math.round(v)) + '</text>'; }
     bars.forEach((b, i) => {
       const h = (b.v || 0) / mx * (H - pt - pb), x = pl + i * bw + bw * 0.18, w = bw * 0.64, y = H - pb - h;
-      g += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + Math.max(0, h) + '" rx="' + Math.min(6, w / 3) + '" fill="' + (b.color || 'var(--lime)') + '" opacity="' + (b.v ? 1 : .2) + '"><title>' + esc(b.label) + ': ' + (opts.fmt ? opts.fmt(b.v || 0) : Math.round(b.v || 0)) + '</title></rect>';
+      g += '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + Math.max(0, h) + '" rx="' + Math.min(6, w / 3) + '" fill="' + (b.color || 'var(--lime)') + '" opacity="' + (b.v ? 1 : .2) + '"/><rect x="' + (pl + i * bw) + '" y="' + pt + '" width="' + bw + '" height="' + (H - pt - pb) + '" fill="transparent" data-tip="' + esc((b.tip || b.label) + ' · ' + (b.v ? (opts.fmt ? opts.fmt(b.v) : Math.round(b.v).toLocaleString()) + (opts.unit || '') : 'not logged')) + '"/>';
       if (bars.length <= 14) g += '<text x="' + (x + w / 2) + '" y="' + (H - 7) + '" text-anchor="middle">' + esc(b.label) + '</text>';
     });
     if (opts.target) { const y = pt + (1 - opts.target / mx) * (H - pt - pb); g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y + '" y2="' + y + '" stroke="var(--teal)" stroke-dasharray="5 5" stroke-width="1.5"/>'; }
@@ -105,6 +106,7 @@ const U = (() => {
     award: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="9" r="6"/><path d="m8.5 14-1.5 7 5-3 5 3-1.5-7"/></svg>',
     book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/></svg>',
     cog: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1A2 2 0 1 1 4.3 17l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1A2 2 0 1 1 7 4.3l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1A2 2 0 1 1 19.7 7l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>',
     watch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6l.6-3h4.8l.6 3M9 18l.6 3h4.8l.6-3M12 10v2l1.5 1"/></svg>',
     search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
     check: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>'
@@ -149,5 +151,17 @@ const U = (() => {
     });
   }
 
+  /* ---------- chart tooltips (tap/click a point or bar) ---------- */
+  let tipEl = null;
+  function hideTip() { if (tipEl) { tipEl.remove(); tipEl = null; } }
+  document.addEventListener('click', e => {
+    const t = e.target.closest && e.target.closest('[data-tip]');
+    if (!t) { hideTip(); return; }
+    hideTip(); const r = t.getBoundingClientRect();
+    tipEl = document.createElement('div'); tipEl.className = 'charttip'; tipEl.textContent = t.dataset.tip; document.body.appendChild(tipEl);
+    const w = tipEl.offsetWidth; let x = r.left + r.width / 2 - w / 2; x = Math.max(8, Math.min(innerWidth - w - 8, x));
+    tipEl.style.left = x + 'px'; tipEl.style.top = (r.top + window.scrollY - tipEl.offsetHeight - 8) + 'px';
+  }, true);
+  window.addEventListener('scroll', hideTip, { passive: true });
   return { esc, $, $$, r1, n0, n1, sign, toast, modal, close, confirmBox, ring, animateRings, bar, lineChart, barChart, I, num, formVals, download, csv, compressImage };
 })();

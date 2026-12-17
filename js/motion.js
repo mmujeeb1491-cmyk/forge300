@@ -139,7 +139,7 @@ const Motion = (() => {
     setTimeout(dismiss, ms || 3200); return el;
   }
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const SIGNIFICANT = ['day30', 'day60', 'day90', 'day100', 'day180', 'day300', 'lost5', 'lost10', 'lost20', 'lost30', 'waist10', 'streak30', 'workouts50', 'workouts100', 'workouts200', 'swim1k'];
+  const SIGNIFICANT = ['day30', 'day60', 'day90', 'day100', 'day120', 'day150', 'day180', 'day210', 'day240', 'day270', 'day300', 'pct10', 'strength50', 'streak60', 'protein100', 'lost5', 'lost10', 'lost20', 'lost30', 'waist10', 'streak30', 'workouts50', 'workouts100', 'workouts200', 'swim1k'];
   function badges(list) {
     if (!list.length) return;
     const big = list.some(b => SIGNIFICANT.includes(b.id));

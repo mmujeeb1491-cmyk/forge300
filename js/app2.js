@@ -65,8 +65,8 @@ function exCard(w, e, ei) {
   const best = C.bestBefore(e.ex, w.date, w.id);
   const allDone = e.sets.length && e.sets.every(s => s.done);
   return `<div class="exc ${allDone ? 'donecard' : ''}" data-ei="${ei}">
-    <div class="exc-h"><div style="min-width:0"><div class="n">${esc(x.name)}</div><div class="tg">${esc(x.muscle)} · target ${e.target.sets} × ${esc(e.target.reps)} @ ${esc(e.target.rir)} RIR · rest ${Math.round(e.target.rest / 60 * 10) / 10} min${e.target.note ? ' · ' + esc(e.target.note) : ''}</div></div>
-      <div class="btns" style="flex-wrap:nowrap"><button class="btn sm ghost" data-act="exInfo" data-ex="${e.ex}" title="Technique">ⓘ</button><button class="btn sm ghost" data-act="swapEx" data-ei="${ei}" title="Swap">⇄</button><button class="btn sm ghost" data-act="rmEx" data-ei="${ei}" title="Remove">✕</button></div></div>
+    <div class="exc-h"><div style="min-width:0"><div class="n">${esc(x.name)}</div><div class="tg">${esc(x.muscle)} · target ${e.target.sets} × ${esc(e.target.reps)} @ ${esc(e.target.rir)} RIR · rest ${Math.round(e.target.rest / 60 * 10) / 10} min${e.target.note ? ' · ' + esc(e.target.note) : ''}</div><button class="btn sm howto" data-act="exInfo" data-ex="${e.ex}">${typeof EX_IMG !== 'undefined' && EX_IMG[e.ex] ? '🖼 View demonstration / How to perform' : '📖 How to perform'}</button></div>
+      <div class="btns" style="flex-wrap:nowrap"><button class="btn sm ghost" data-act="swapEx" data-ei="${ei}" title="Swap">⇄</button><button class="btn sm ghost" data-act="rmEx" data-ei="${ei}" title="Remove">✕</button></div></div>
     <div class="prev">${lp ? 'Last (' + C.fmt(lp.date) + '): ' + lp.sets.map(s => s.w + '×' + s.r).join(', ') + ' · best e1RM ' + U.n0(best) + ' kg' : 'First time logging this exercise — start conservatively (~3 RIR).'}${hint ? '<div class="' + (hint.kind === 'up' ? 'lime' : 'dim') + '" style="margin-top:3px">' + esc(hint.text) + '</div>' : ''}</div>
     <div class="setgrid"><div class="hd">Set</div><div class="hd">kg</div><div class="hd">Reps</div><div class="hd">RIR</div><div class="hd">✓</div>
     ${e.sets.map((s, si) => `<div class="sn">${si + 1}${s.pr ? '<div class="pr" style="margin:2px 0 0">PR</div>' : ''}</div>
@@ -534,17 +534,24 @@ const EXPORTS = {
 A.views.settings = () => {
   const s = C.S(), ss = Store.syncState(), cfg = Store.cfg();
   const bmr = C.mifflin(C.weightSummary().r7 || s.startWeight, s);
+  const unconf = (!s.profileConfirmed ? 'Profile not confirmed — fill in and save. ' : '') + (!s.targetsConfirmed ? 'Targets are placeholders — review and save.' : '');
   return `<div class="section" style="margin-top:0"><h2>Settings & data</h2></div>
-  <div class="grid lg-2">
+  ${unconf ? '<div class="note warn" style="margin-bottom:14px">' + unconf + '</div>' : ''}<div class="grid lg-2">
   <div class="card"><div class="card-h"><h3>Profile & programme</h3></div>
     <div class="frow">${sf('name', 'Name', s.name, 'text')}${sf('start', 'Day 1 date', s.start, 'date')}${sf('startWeight', 'Start weight (kg)', s.startWeight)}${sf('targetWeight', 'Target weight (optional)', s.targetWeight || '')}${sf('height', 'Height (cm)', s.height)}${sf('age', 'Age', s.age)}${sf('startWaist', 'Start waist (cm)', s.startWaist)}${sf('startBelly', 'Start belly (cm)', s.startBelly)}</div>
-    <div class="frow" style="margin-top:10px">${sf('ramadanStart', 'Ramadan start', s.ramadanStart, 'date')}${sf('ramadanEnd', 'Ramadan end', s.ramadanEnd, 'date')}${sf('babyDue', 'Baby due date', s.babyDue, 'date')}</div>
+    <div class="frow" style="margin-top:10px">${sf('ramadanStart', 'Ramadan start', s.ramadanStart, 'date')}${sf('ramadanEnd', 'Ramadan end', s.ramadanEnd, 'date')}</div>
+    <div class="frow" style="margin-top:10px;align-items:end"><div class="field"><label>New Arrival phase (optional)</label><select class="inp" name="babyOn"><option value="0" ${s.babyOn ? '' : 'selected'}>Off: no New Arrival phase</option><option value="1" ${s.babyOn ? 'selected' : ''}>On: plan around a due date</option></select></div>${sf('babyDue', 'Due date (if on)', s.babyDue || '', 'date')}</div>
+    <div class="tiny dim" style="margin-top:6px">When on, the plan adds a 5-week maintenance block with 3 short sessions from the due week, plus a lighter week 30. When off, the strength block runs to Day 245 and those weeks follow the normal schedule. Changing this asks for confirmation first.</div>
     <button class="btn pri" style="margin-top:12px" data-act="saveProfile">Save profile</button></div>
   <div class="card"><div class="card-h"><h3>Daily targets</h3></div>
     <div class="frow">${sf('kcal', 'Calories', s.kcal)}${sf('kcalMin', 'Range min', s.kcalMin)}${sf('kcalMax', 'Range max', s.kcalMax)}${sf('protein', 'Protein g', s.protein)}${sf('carbs', 'Carbs g', s.carbs)}${sf('fat', 'Fat g', s.fat)}${sf('fibre', 'Fibre g', s.fibre)}${sf('water', 'Water ml', s.water)}${sf('waterSwim', 'Water ml (swim days)', s.waterSwim)}${sf('steps', 'Steps target', s.steps)}${sf('sleep', 'Sleep target h', s.sleep)}${sf('caffeineCap', 'Caffeine cap mg', s.caffeineCap)}</div>
     <div class="btns" style="margin-top:12px"><button class="btn pri" data-act="saveTargets">Save targets</button><button class="btn" data-act="recalc">Recalculate from current weight…</button></div>
-    <div class="small dim" style="margin-top:8px">Now: BMR ≈ ${bmr} kcal (Mifflin-St Jeor) × activity ${s.activity} = TDEE ≈ ${Math.round(bmr * s.activity)} kcal; deficit ${s.deficit}. Recalculate every ~5 kg lost.</div></div>
+    <div class="small dim" style="margin-top:8px">${bmr == null ? 'Enter start weight, height and age in Profile to see BMR/TDEE.' : ''}</div><div class="small dim ${bmr == null ? 'hidden' : ''}" style="margin-top:8px">Now: BMR ≈ ${bmr} kcal (Mifflin-St Jeor) × activity ${s.activity} = TDEE ≈ ${Math.round(bmr * s.activity)} kcal; deficit ${s.deficit}. Recalculate every ~5 kg lost.</div></div>
   </div>
+  <div class="card" style="margin-top:14px"><div class="card-h"><h3>Consistency score</h3></div>
+    <div class="frow"><div class="field"><label>Calorie floor (% of normal-day target)</label><input class="inp num" name="calFloorPct" inputmode="numeric" value="${s.calFloorPct}"></div></div>
+    <div class="small dim" style="margin-top:8px">A logged day counts fully for nutrition only if calories are at least ${s.calFloorPct}% of ${s.kcal.toLocaleString()} = <b>${Math.round(s.kcal * s.calFloorPct / 100).toLocaleString()} kcal</b> and within your range. Below the floor (or above the range) scores half, so eating very little can never raise your score. Unlogged days always score zero. Range 70–100%.</div>
+    <button class="btn pri" style="margin-top:12px" data-act="saveFloor">Save</button> <button class="btn ghost" data-act="goTf" data-t="overview">See my score ›</button></div>
   <div class="card" style="margin-top:14px"><div class="card-h"><h3>Fortnightly cheat meal</h3><span class="chip ${s.cheatOn ? 'amber' : ''}">${s.cheatOn ? 'On' : 'Off'}</span></div>
     <div class="frow"><div class="field"><label>Cheat meal</label><select class="inp" name="cheatOn"><option value="1" ${s.cheatOn ? 'selected' : ''}>On — bank calories</option><option value="0" ${!s.cheatOn ? 'selected' : ''}>Off</option></select></div>${sf('cheatFirst', 'First cheat day', s.cheatFirst, 'date')}${sf('cheatEvery', 'Every (days)', s.cheatEvery)}${sf('cheatBank', 'Bank per normal day (kcal)', s.cheatBank)}${sf('cheatCap', 'Max bank (kcal)', s.cheatCap)}</div>
     <div class="small dim" style="margin-top:8px">Normal days run at ${s.kcal.toLocaleString()} kcal; base without banking = ${C.cheatBase(s).toLocaleString()}. Each logged day banks the difference (max ${2 * s.cheatBank}/day); cheat day budget = base + bank (max ${s.cheatCap.toLocaleString()}). Next: ${s.cheatOn ? C.fmtLong(C.nextCheat(C.today(), s)) : '—'}. Move the date if plans change — the bank follows.</div>
@@ -571,8 +578,13 @@ Object.assign(A.acts, {
     try {
       const v = U.formVals(el.closest('.card'));
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v.start)) throw new Error('Day 1 date is required.');
-      const patch = { name: v.name, start: v.start, startWeight: U.num(v.startWeight, 'Start weight', 40, 350), targetWeight: U.num(v.targetWeight, 'Target weight', 40, 300, { optional: true }), height: U.num(v.height, 'Height', 120, 230), age: U.num(v.age, 'Age', 14, 99), startWaist: U.num(v.startWaist, 'Start waist', 40, 260), startBelly: U.num(v.startBelly, 'Start belly', 40, 260), ramadanStart: v.ramadanStart, ramadanEnd: v.ramadanEnd, babyDue: v.babyDue };
+      const patch = { name: v.name, start: v.start, startWeight: U.num(v.startWeight, 'Start weight', 40, 350), targetWeight: U.num(v.targetWeight, 'Target weight', 40, 300, { optional: true }), height: U.num(v.height, 'Height', 120, 230), age: U.num(v.age, 'Age', 14, 99), startWaist: U.num(v.startWaist, 'Start waist', 40, 260), startBelly: U.num(v.startBelly, 'Start belly', 40, 260), ramadanStart: v.ramadanStart, ramadanEnd: v.ramadanEnd, babyOn: v.babyOn === '1', babyDue: v.babyDue || null, profileConfirmed: true };
       if (patch.ramadanEnd < patch.ramadanStart) throw new Error('Ramadan end must be after start.');
+      if (patch.babyOn && !/^\d{4}-\d{2}-\d{2}$/.test(patch.babyDue || '')) throw new Error('Enter a due date, or switch the New Arrival phase off.');
+      const cur = C.S();
+      if (patch.babyOn !== !!cur.babyOn || (patch.babyOn && patch.babyDue !== cur.babyDue)) {
+        if (!(await U.confirmBox('Change training schedule?', patch.babyOn ? 'This adds or moves the New Arrival phase (due ' + C.fmtLong(patch.babyDue) + '). The 5 weeks from the due week become 3 short full-body sessions at maintenance, and week 30 becomes lighter. Past workouts are not changed.' : 'This removes the New Arrival phase. The strength block runs to Day 245, week 30 is a normal week, and chapters 7–8 get neutral names. Past workouts are not changed.', 'Change schedule'))) return;
+      }
       await C.saveS(patch); U.toast('Profile saved — phases recalculated');
     } catch (e) { U.toast(e.message, 'err'); }
   },
@@ -582,9 +594,11 @@ Object.assign(A.acts, {
       const p = { kcal: U.num(v.kcal, 'Calories', 1200, 6000), kcalMin: U.num(v.kcalMin, 'Range min', 1000, 6000), kcalMax: U.num(v.kcalMax, 'Range max', 1200, 6500), protein: U.num(v.protein, 'Protein', 50, 400), carbs: U.num(v.carbs, 'Carbs', 0, 900), fat: U.num(v.fat, 'Fat', 30, 300), fibre: U.num(v.fibre, 'Fibre', 10, 100), water: U.num(v.water, 'Water', 1000, 8000), waterSwim: U.num(v.waterSwim, 'Water (swim days)', 1000, 9000), steps: U.num(v.steps, 'Steps', 1000, 40000), sleep: U.num(v.sleep, 'Sleep', 4, 12), caffeineCap: U.num(v.caffeineCap, 'Caffeine cap', 0, 600) };
       if (p.kcalMin > p.kcal || p.kcalMax < p.kcal) throw new Error('Calorie target must sit between min and max.');
       if (p.kcalMin < 1800 && !(await U.confirmBox('Low calorie floor', 'A minimum below 1,800 kcal is aggressive for your size and training load. Save anyway?', 'Save'))) return;
+      p.targetsConfirmed = true;
       await C.saveS(p); U.toast('Targets saved');
     } catch (e) { U.toast(e.message, 'err'); }
   },
+  saveFloor: async el => { try { const v = U.num(U.formVals(el.closest('.card')).calFloorPct, 'Calorie floor', 70, 100); await C.saveS({ calFloorPct: Math.round(v) }); U.toast('Calorie floor set to ' + Math.round(v) + '%'); } catch (e) { U.toast(e.message, 'err'); } },
   saveCheat: async el => {
     try {
       const v = U.formVals(el.closest('.card'));
@@ -598,9 +612,10 @@ Object.assign(A.acts, {
     } catch (e) { U.toast(e.message, 'err'); }
   },
   recalc: async () => {
+    if (C.mifflin(C.weightSummary().r7 || C.S().startWeight, C.S()) == null) { U.toast('Enter start weight (or a weigh-in), height and age first.', 'err'); return; }
     const s = C.S(), kg = C.weightSummary().r7 || s.startWeight, bmr = C.mifflin(kg, s), tdee = Math.round(bmr * s.activity), base = Math.round((tdee - s.deficit) / 50) * 50, kcal = base - (s.cheatOn ? s.cheatBank : 0);
     const protein = s.protein, fat = Math.max(70, Math.round(kg * 0.5 / 5) * 5), carbs = C.macroSplit(kcal, protein, fat);
-    if (await U.confirmBox('Recalculate targets', 'At ' + U.n1(kg) + ' kg: BMR ' + bmr + ' × ' + s.activity + ' = TDEE ' + tdee + '. Minus ' + s.deficit + ' = ' + base + (s.cheatOn ? ' − ' + s.cheatBank + ' cheat-meal bank' : '') + ' → <b>' + kcal + ' kcal</b> on normal days · P ' + protein + ' g · F ' + fat + ' g · C ' + carbs + ' g. Apply?', 'Apply')) { await C.saveS({ kcal, kcalMin: kcal - 100, kcalMax: kcal + 100, fat, carbs }); U.toast('Targets recalculated'); }
+    if (await U.confirmBox('Recalculate targets', 'At ' + U.n1(kg) + ' kg: BMR ' + bmr + ' × ' + s.activity + ' = TDEE ' + tdee + '. Minus ' + s.deficit + ' = ' + base + (s.cheatOn ? ' − ' + s.cheatBank + ' cheat-meal bank' : '') + ' → <b>' + kcal + ' kcal</b> on normal days · P ' + protein + ' g · F ' + fat + ' g · C ' + carbs + ' g. Apply?', 'Apply')) { await C.saveS({ kcal, kcalMin: kcal - 100, kcalMax: kcal + 100, fat, carbs, targetsConfirmed: true }); U.toast('Targets recalculated'); }
   },
   sbCfg: async () => { try { await Store.setCfg($('#sb-url').value, $('#sb-key').value); render(); U.toast('Project connected — now create an account or sign in'); } catch (e) { U.toast(e.message, 'err'); } },
   sbReset: async () => { await Store.clearCfg(); render(); },
@@ -623,7 +638,8 @@ Object.assign(A.acts, {
 });
 
 /* ================= INIT ================= */
-async function ensureSettings() { if (!Store.get('settings')) await Store.put({ id: 'settings', kind: 'settings', data: { name: 'Moazzam' } }, { silent: true }); }
+// v1.4.1: no settings record is created at start-up any more (defaults are resolved in C.S()); saving in Settings creates it.
+async function ensureSettings() {}
 document.addEventListener('DOMContentLoaded', async function init() {
   try {
     await Store.init();

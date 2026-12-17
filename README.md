@@ -27,18 +27,22 @@ You need the app at an `https://` address so your iPhone can install it and use 
 
 1. Create a free account at **github.com** if you don't have one.
 2. Click **+ → New repository**. Name it `forge300` and set it to **Public** (free GitHub Pages needs a public repo on the free plan; your *data* is never in the repo, only the app code). Tick "Add a README", then click **Create**.
-3. In the repo, click **Add file → Upload files**. Drag in **everything inside the `forge` folder**: `index.html`, `manifest.webmanifest`, `sw.js`, `supabase.sql`, `README.md`, and the folders `css/`, `js/` and `icons/`. Click **Commit changes**.
+3. *(First-time setup only — for updates see "Updating" below.)* In the repo, click **Add file → Upload files**. Drag in **everything inside the `forge` folder**: `index.html`, `manifest.webmanifest`, `sw.js`, `supabase.sql`, `README.md`, and the folders `css/`, `js/` and `icons/`. Click **Commit changes**.
    *Keep the folder structure: `index.html` must be at the top level of the repo.*
 4. Go to **Settings → Pages**. Under *Build and deployment*, set Source to **Deploy from a branch**, Branch to **main** and folder to **/ (root)**, then click **Save**.
 5. After 1–2 minutes the page shows your URL, e.g. `https://YOUR-USERNAME.github.io/forge300/`. Open it to check.
 
 *Alternative:* Netlify Drop (app.netlify.com/drop). Drag the `forge` folder onto the page and you get an https URL instantly. Create a free account to keep it permanently.
 
+**Updating to v1.4.1 (your data stays):** in the same repo, **Add file → Upload files** and drag in `index.html`, `sw.js`, `README.md`, `supabase.sql` (comment change only, do **not** run it), the `css/` and `js/` folders, and the `img/` folder (contains `img/everkinetic/`). Overwrite when asked and commit. Do **not** delete or recreate the repo, do **not** create a new Supabase project, and do **not** run any SQL. Don't use *Erase local data* or *Reset connection* as part of updating, and don't sign out. Then open the app once online, close it fully and reopen it so the new service worker (v5) takes over. *Optional:* Exercise Library → **Save illustrations offline**.
+
 **Updating later:** upload changed files to the repo again. The app fetches the new version next time it opens online. Your data is untouched, because data and code are separate.
 
 ---
 
 ## 3. Set up cloud sync with Supabase (≈10 minutes, free tier)
+
+> ⚠️ **Already using sync? Skip this whole section.** It is only for setting up sync for the **first time** in a **new, empty** Supabase project. `supabase.sql` is an initial setup script. **Do not run it against your existing project** and do not create a new project. Updates need **no** Supabase changes: your existing `records` table, Row Level Security policies, email login and private `photos` bucket work as they are. To add a new device, open the app URL on it, go to **Settings → Cloud sync**, enter the same Project URL and key, and tap **Sign in** (not *Create account*).
 
 1. Go to **supabase.com** → *Start your project* → sign up (GitHub login works).
 2. Click **New project**. Choose a name (`forge300`), a strong database password (save it in your password manager) and the region nearest you (e.g. *Frankfurt* or *Mumbai*). Click **Create** and wait about 2 minutes.
@@ -94,11 +98,46 @@ Free-tier note: Supabase pauses free projects after about a week with **no activ
 
 **Weekly Review (Fridays):** average weight and % change, waist change, average calories and protein, workout and cardio completion, sleep, recovery mix, PRs and consistency score. An **evidence-based assessment** follows your rules: no changes on one weigh-in; one lever after 2 flat weeks with ≥80% adherence; add calories back if losing >1.5%/week. Also: **adaptive TDEE** (real maintenance back-calculated from your logs after about 3 weeks), a reflection form and a weekly trend chart.
 
-**Achievements:** level and XP, 30 badges, streaks, milestones (Day 30, 60, 90, 100, 180, 300). XP rewards consistency only, never extreme deficits or extra sessions.
+**Achievements:** now part of **My Transformation → Achievements** (see 6a). XP rewards consistency only, never extreme deficits or extra sessions.
 
-**Settings & Data:** profile, Day 1 date, Ramadan dates and baby due date (phases recalculate from these), all targets, **Recalculate from current weight** (Mifflin-St Jeor), cloud sync, backup, restore, CSV export, and erasing local data.
+**Exercise Library (v1.4):** all 59 exercises (including 4 new forearm exercises) have a complete, exercise-specific **How-to-Perform guide**: starting position, numbered steps, breathing, form cues, range of motion, common mistakes with the fix, muscles (primary / secondary / supporting), grip and stance variations, machine setup, an easier version, safety notes and alternatives. Filter by muscle group, equipment, **🖼 With illustration** or ★ favourites, or search by name, muscle or equipment. 25 exercises show a verified start ⇄ finish illustration (loop, or hold Start / Finish); the other 34 are clearly labelled **Written guide only**. **Save illustrations offline** stores all 50 drawings on the device (1.2 MB).
+During a workout, every exercise card has a **View demonstration / How to perform** button. The guide opens as a sheet over the workout. Your sets, typed values, rest timer and workout timer keep running underneath (tested mid-rest).
+
+**Settings & Data:** a **Consistency score** card sets the calorie floor (see 6a). Also profile, Day 1 date, Ramadan dates and baby due date (phases recalculate from these), all targets, **Recalculate from current weight** (Mifflin-St Jeor), cloud sync, backup, restore, CSV export, and erasing local data.
 
 ---
+
+## 6a. My Transformation (v1.4)
+
+Open it from the side menu (desktop) or **More → My Transformation** (iPhone). It is display-only on top of your existing records. It never changes your training phases, targets or past entries.
+
+| Tab | What it shows |
+|---|---|
+| **Overview** | Day X of 300 ring, start date, completion date, days done and left, current training phase. **10 chapters of 30 days** (Ignition → Final Forge): tap one for its dates, status, objectives, milestones, achievements unlocked in that window and a short chapter summary. Then whole-journey figures: start / current 7-day average / lost / % towards target, workout and nutrition consistency, strength change, waist change, and the consistency score with its breakdown. |
+| **Body** | Weight with 7/30/90/180-day/All filters and Daily / Weekly-average / Monthly-average views. Tap any point for its date and value. The dashed **plan trajectory** appears only when a target weight is set, and it is labelled as a plan, not data. Weekly and 30-day change use averages, not single weigh-ins. **Measurements:** waist, belly, chest, shoulders, arms, forearms, thighs, calves, hips and neck, each with initial, latest, total change, chart and a dated table (change vs previous and vs initial). |
+| **Photos** | Grouped by month. **Compare two photos** → a before/after drag slider plus side-by-side. Photos are never edited. |
+| **Strength** | Pick any exercise (● = has history), filter by muscle group. Best working weight, **estimated 1RM** (Epley, always labelled as an estimate), **tested 1RM** (only maxes you record yourself with *+ Tested 1RM*, shown as separate amber points), PRs, sessions, frequency per week (last 4 weeks), session table. Cardio progression: treadmill minutes, distance and pace, swim distance and time. |
+| **Reports** | **Weekly** (Sat–Fri), **30-day chapter** (primary) and **calendar month**, with ‹ › to move between periods. Start and end 7-day average weight, change (only shown with 2+ weigh-ins), average calories and protein over logged days, sessions done vs scheduled, swims and metres, steps, PRs, strength improvements, measurement changes, consistency, plus *what went well / where you improved / needs attention / recommended focus*, all written from your records. **Export CSV** or **Export PDF** (opens the print dialog → *Save as PDF*). |
+| **Achievements** | 14 day milestones and ~40 badges in categories (workouts, strength, swimming, steps, nutrition, weight, measurements, consistency, health). |
+
+### Consistency score: how it is calculated
+Only **completed days** count (yesterday and earlier, from Day 1). It's a weighted average:
+
+| Component | Weight | Rule |
+|---|---|---|
+| Workouts | 30% | scheduled resistance sessions done ÷ scheduled. Rest days are neutral. Extra sessions don't inflate it (capped at 100%). |
+| Nutrition | 20% | per day: **1** if food is logged and calories are between the floor and your range maximum; **0.5** if logged but below the floor or above the maximum; **0 if not logged** (or under 600 kcal, treated as an incomplete log). Missing records never count as success, and eating less never raises the score. |
+| Protein | 20% | days with ≥90% of the protein target (unlogged = 0) |
+| Cardio | 15% | scheduled treadmill + swim sessions done ÷ scheduled (optional treadmill days excluded) |
+| Measurements | 5% | complete Sat–Fri weeks with a measurement entry |
+| Friday review | 10% | complete weeks with a review saved |
+
+**Calorie floor** = *floor %* × normal-day target. The default is 85% × 2,700 = **2,295 kcal**. Change it in **Settings → Consistency score** (70–100%). On cheat days the maximum is the cheat-day budget. Weight change is deliberately **not** part of the score. Components with nothing scheduled yet are left out and the remaining weights re-balanced.
+
+### How achievements are earned
+* **Nothing unlocks because a date passed.** Day milestones (1, 7, 14, 30, 60, 90, 100, 120, 150, 180, 210, 240, 270, 300) need **≥80% of days with something logged and ≥70% of scheduled workouts done** up to that day. If you reach the day without that, it shows *Day reached, not earned* with your figures.
+* Every badge is checked against your records, and its date is the date your records show it happened (e.g. the 10th completed workout, the first day your 7-day average was 5 kg below start). If the records can't prove a date, it is **not marked earned**. Badges that an older version showed but current records can't confirm are labelled *Unverified*.
+* Weight badges use the 7-day average and need at least 2 weigh-ins in that window, so one low reading can't unlock them.
 
 ## 7a. Fortnightly cheat meal (calorie bank)
 
@@ -135,6 +174,10 @@ Free-tier note: Supabase pauses free projects after about a week with **no activ
 | Backup | JSON download → erase → restore → all records back | ✅ |
 | CSV | Export downloads a valid CSV | ✅ |
 | Persistence | Reload keeps data (IndexedDB) | ✅ |
+| My Transformation (v1.4) | Seeded 75 days of test data in an isolated browser (never your account): Day 76 / 300 and chapter 3 correct; 10 chapters; consistency 79/100; milestones Day 1–60 earned with their actual dates, Day 90+ "upcoming"; tooltips (e.g. "7-day avg · Tue 13 Oct 2026 · 159.5 kg"); range and daily/weekly/monthly filters; chapter and month report navigation; CSV export; tested-1RM save; pre-start state (Day 0, all "—", nothing earned) on iPhone 390×844 | ✅ |
+| Exercise guides (v1.4) | All 59 open with every section; illustration shown for exactly the 25 mapped exercises and none of the others; images load; forearm filter shows the 4 new exercises; guide opened mid-rest during a workout: set values, ticked set, rest timer and inputs unchanged after closing | ✅ |
+| Offline (v1.4) | Service worker v5 controls the page; offline reload opens My Transformation and guides; "Save illustrations offline" then offline → illustrations load | ✅ |
+| Regression after v1.4 | Forms/backup/restore, cheat-meal maths (bank 400 → projected 700 → cheat day 3,500), two-device sync incl. photo via a mock Supabase server, animations on mobile, desktop and Reduce Motion: all unchanged | ✅ |
 | Animations (v1.3) | Tested on mobile 390×844, desktop 1440×900 and with Reduce Motion on: page-enter on navigation only; ring sweeps from empty (308→171 over ~1 s) and from previous value on change (water 266→206); count-up 84→1,200; only newly done checklist item/set animates; exercise glow; timer slide-in and rest swap; workout-complete card removed after ~3 s; ordinary badge = no confetti, significant badge and Day-30 milestone = confetti (shown once), canvas removed; modal close→open swap; typing kept during background refresh; reduced motion → no animation, no confetti, final values instantly | ✅ |
 | Cheat meal | Defaults 2,700 / P200 C295 F80 (= 2,700 kcal); cheat days every 14 from 1 Jan; bank 7×100 − 2×150 overs + 0 for unlogged day = 400 (correct); 3-day projection 700; cheat-day budget 3,500 with live “left”; next cycle resets; settings move date / change bank (normal day 2,650) / switch off (2,800) | ✅ |
 | Offline | Service worker installed; app loads with network off | ✅ |
@@ -146,6 +189,20 @@ Free-tier note: Supabase pauses free projects after about a week with **no activ
 ---
 
 ## Changelog
+
+### v1.4.1 — Safe defaults & upgrade safety (17 Dec 2026)
+* **Settings precedence:** values you saved always win. Installs that existed before v1.4.1 keep exactly the values they were already using (verified identical: settings and all 300 planned days). **New installs** start with no personal assumptions: empty profile, placeholder targets marked *not confirmed*, and a banner until Profile and Targets are saved.
+* **New Arrival phase is optional:** Settings → *New Arrival phase* On/Off + due date. Existing installs keep it **on with 21 Jul 2027** (unchanged schedule) until you switch it. Changing it asks for confirmation. When off, the strength block runs to Day 245, week 30 is a normal week, and chapters 7–8 are called *Consolidate* and *Endurance*. Past workouts are never changed.
+* **Sync fix (pre-existing bug):** earlier versions created a placeholder settings record (`{name}`) on first launch. On a new device opened *before* signing in, that placeholder was newer than your saved settings, so it was pushed over them (reproduced: targets 2,650 / bank 150 reverted to defaults on both devices). v1.4.1 no longer creates it, never uploads such a placeholder, and lets real synced settings replace it.
+* `supabase.sql` and README marked **initial setup only**. No database, policy, auth or storage changes. Photos: unchanged.
+
+### v1.4 — Transformation & Exercise Intelligence (17 Dec 2026)
+* **New: My Transformation** (Overview with 10 × 30-day chapters, Body analytics, Photos with before/after slider, Strength & cardio progression, Weekly / Chapter / Month reports with CSV + PDF, Achievements).
+* **Exercise Library v2:** complete written guides for all 59 exercises; 25 verified Everkinetic illustrations; muscle/equipment/illustrated filters; 4 new forearm exercises (DB wrist curl, DB reverse wrist curl, dumbbell reverse curl, farmer's carry); "How to perform" button on every workout card.
+* **Achievements rebuilt on evidence:** day milestones need real activity; every date comes from your records.
+* **Consistency score** with configurable calorie floor (default 85%) and an in-app explanation.
+* Measurements now include shoulders, forearms, calves (10 sites). All charts have tap tooltips.
+* Training phases, programming, cheat meal/bank, sync, storage and animations unchanged. **No database changes, no migration SQL.** New record kind `test1rm` uses the existing `records` table.
 
 ### v1.3 — Motion and polish (17 Dec 2026)
 This release only adds animation. Nothing changes in features, data, calculations, Supabase schema, sync or offline behaviour, and your existing entries load as they are.
@@ -192,7 +249,38 @@ js/calc.js             all calculations (phases, nutrition, trends, e1RM, recove
 js/ui.js               charts, rings, modals, toasts, validation, export
 js/motion.js           animation layer: page transitions, ring/bar/number tweening, celebrations, confetti, reduced-motion
 js/app.js, js/app2.js  screens
-supabase.sql           database + photo bucket + security policies
+js/guides.js           v1.4: How-to-Perform guides, illustration map, muscle/equipment metadata, forearm exercises
+js/analytics.js        v1.4: chapters, consistency score, evidence-based achievements, period reports
+js/library.js          v1.4: exercise library + guide sheet
+js/transform.js        v1.4: My Transformation section
+img/everkinetic/       v1.4: 50 exercise illustrations (CC BY-SA 4.0) + licence file
+supabase.sql           INITIAL SETUP ONLY (new empty project) — never re-run on an existing project
 ```
 
 *FORGE 300 provides general fitness and nutrition education, not medical advice or diagnosis. Get your blood pressure and sleep (snoring) assessed by a doctor, and follow their guidance over the app's.*
+
+---
+
+## 9. Upgrade safety: what is and isn't touched
+
+| Item | During an update |
+|---|---|
+| Records in IndexedDB (`forge300` database: `records`, `blobs` photo bytes, `meta`) | **Kept.** The database version is unchanged (1); the upgrade code only creates a store if it is missing and never deletes or clears one. |
+| Sync metadata (project URL/key, session, last-pull cursor) | **Kept** (in `meta`). You stay signed in, and sync resumes from where it stopped. |
+| Supabase records, RLS policies, email auth, private `photos` bucket | **Unchanged.** The app only reads and writes your own rows and photo files, as before. No SQL to run. |
+| Saved settings | **Kept and take precedence.** Nothing is written to settings during the update; they change only when you press a Save button. |
+| Things that *do* delete data (only when you choose them) | *Erase local data* (asks first; cloud copy kept) and deleting a single entry or photo. *Restore* merges a backup (the newer copy of each entry wins); it doesn't wipe anything. Sign out only forgets the session on that device. |
+
+Service-worker cache names change on each release (`forge300-v6` now). Only the app's own **code** cache is replaced; your data is never in that cache.
+
+## 10. Credits & licences (v1.4)
+
+Exercise illustrations: **Everkinetic** (everkinetic.com, github.com/everkinetic/data), licensed **CC BY-SA 4.0** (https://creativecommons.org/licenses/by-sa/4.0/). The SVG files in `img/everkinetic/` are unmodified; only file names were kept as in the source (`<id>-relaxation.svg` = start, `<id>-tension.svg` = finish). The credit is shown under every illustration and in the library. The licence text is in `img/everkinetic/LICENSE-CC-BY-SA-4.0.md`.
+
+**Illustrated (25):** Machine Chest Press, Smith Bench Press, Smith Incline Press, Dumbbell Bench Press, Dumbbell Incline Press, Dumbbell Lateral Raise, Cable Triceps Pressdown, Machine Triceps Extension, Neutral-Grip Pulldown, Seated Cable Row, Cable Curl, Dumbbell Hammer Curl, Preacher Curl, Hack Squat, 45° Leg Press, Smith Machine Squat, Leg Extension, Seated Leg Curl, Lying Leg Curl, 45° Back Extension, Hip Abduction Machine, Standing Calf Raise, Seated Calf Raise, Leg Press Calf Raise, Dumbbell Reverse Curl.
+
+**Written guide only (34):** everything else. Candidate drawings were checked visually and rejected when they showed a different exercise (e.g. standing one-arm press for the seated dumbbell press, barbell RDL for dumbbell RDL, standing T-bar for chest-supported T-bar, high-pulley crossover for mid-cable fly, seated cable crunch for kneeling). No drawing is reused for a different exercise.
+
+Other image sources were not used: free-exercise-db (image copyright unclear) and WorkoutLabs (paid licence).
+
+**Progress photo storage:** checked and unchanged. Photos stay in your existing private `photos` bucket with owner-only policies (no public URLs). The Supabase free tier (1 GB files, 50 MB per file) is enough. Nothing to set up or pay for.

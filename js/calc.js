@@ -16,22 +16,45 @@ const C = (() => {
   const range = (a, b) => { const out = []; for (let d = a; d <= b; d = addDays(d, 1)) out.push(d); return out; };
 
   /* ---------- settings ---------- */
-  const DEFAULTS = {
-    name: 'Moazzam', start: PROGRAM_START_DEFAULT, startWeight: 160, targetWeight: null, height: 183, age: 26, sex: 'male',
-    startWaist: 146, startBelly: 155, startChest: 130, startArms: 48,
-    kcal: 2700, kcalMin: 2600, kcalMax: 2800, protein: 200, carbs: 295, fat: 80,
-    cheatOn: true, cheatFirst: '2027-01-01', cheatEvery: 14, cheatBank: 100, cheatCap: 1500, fibre: 35, water: 4000, waterSwim: 4750,
-    steps: 7000, stepsGoal: 10000, sleep: 7, caffeineCap: 400, activity: 1.45, deficit: 1000,
-    ramadanStart: '2027-02-08', ramadanEnd: '2027-03-09', babyDue: BABY_DUE,
-    supps: SUPP_DEFAULTS, favorites: [], units: 'kg'
+  /* Settings precedence (v1.4.1):
+     1. values saved in the 'settings' record ALWAYS win (synced across devices);
+     2. installs created before v1.4.1 keep the values they were already running on (LEGACY), so nothing changes for them;
+     3. brand-new installs get NO personal assumptions: profile fields are empty, the New Arrival phase is off, and
+        placeholder targets are flagged "not confirmed" until the user saves Profile and Targets. */
+  const GENERIC = {
+    targetWeight: null, sex: 'male', calFloorPct: 85, cheatOn: true, cheatEvery: 14, cheatBank: 100, cheatCap: 1500,
+    fibre: 35, water: 4000, waterSwim: 4750, steps: 7000, stepsGoal: 10000, sleep: 7, caffeineCap: 400, activity: 1.45, deficit: 1000,
+    ramadanStart: '2027-02-08', ramadanEnd: '2027-03-09', supps: SUPP_DEFAULTS, favorites: [], units: 'kg'
   };
+  const LEGACY = { // exactly what v1.0–v1.4 used when a field had never been saved
+    name: 'Moazzam', start: PROGRAM_START_DEFAULT, startWeight: 160, height: 183, age: 26,
+    startWaist: 146, startBelly: 155, startChest: 130, startArms: 48,
+    kcal: 2700, kcalMin: 2600, kcalMax: 2800, protein: 200, carbs: 295, fat: 80, cheatFirst: '2027-01-01',
+    babyOn: true, babyDue: BABY_DUE, profileConfirmed: true, targetsConfirmed: true
+  };
+  const nextSat = () => { const t = today(); return addDays(t, (6 - dow(t) + 7) % 7); };
+  const FRESH = () => ({ // placeholders only — shown as "not confirmed" until saved
+    name: '', start: nextSat(), startWeight: null, height: null, age: null, startWaist: null, startBelly: null, startChest: null, startArms: null,
+    kcal: 2500, kcalMin: 2400, kcalMax: 2600, protein: 160, carbs: 280, fat: 70, cheatFirst: addDays(nextSat(), 13),
+    babyOn: false, babyDue: null, profileConfirmed: false, targetsConfirmed: false
+  });
+  function installMode(rec) {
+    if (rec && rec.data && rec.data.profileVersion === 2) return 'v2';            // saved by a fresh v1.4.1+ install
+    const stub = rec && rec.data && Object.keys(rec.data).every(k => k === 'name' || k === '_t');
+    if (rec && !stub) return 'legacy';                                              // settings saved by an earlier version
+    let f = null; try { f = localStorage.getItem('f3-install'); } catch (e) {}
+    return f === 'fresh' ? 'v2' : 'legacy';                                         // never saved: decide by whether data pre-dated v1.4.1
+  }
+  const DEFAULTS = Object.assign({}, GENERIC, LEGACY); // kept for reference/back-compat
   function S() {
     const r = Store.get('settings');
-    return Object.assign({}, DEFAULTS, r ? r.data : {});
+    return Object.assign({}, GENERIC, installMode(r) === 'legacy' ? LEGACY : FRESH(), r ? r.data : {});
   }
   async function saveS(patch) {
-    const cur = Store.get('settings');
-    const data = Object.assign({}, cur ? cur.data : {}, patch);
+    const cur = Store.get('settings'), mode = installMode(cur);
+    // Legacy installs: freeze the values the app is already showing into the record, so they can never change silently later.
+    const base = mode === 'legacy' ? Object.assign({}, LEGACY, cur ? cur.data : {}) : Object.assign({ profileVersion: 2 }, cur ? cur.data : {});
+    const data = Object.assign(base, patch);
     return Store.put({ id: 'settings', kind: 'settings', date: null, data });
   }
 
@@ -41,9 +64,10 @@ const C = (() => {
   function phases(s) {
     s = s || S();
     const rs = Math.max(23, dayNum(s.ramadanStart, s)), re = Math.max(rs, dayNum(s.ramadanEnd, s));
-    const bd = dayNum(s.babyDue, s); // baby phase starts the Saturday of due week (~day 211)
-    const babyFrom = Math.max(re + 30, weekNum(bd) * 7 - 6), babyTo = babyFrom + 34;
-    return PHASES.map(p => {
+    const baby = babyActive(s);
+    const bd = baby ? dayNum(s.babyDue, s) : 0; // baby phase starts the Saturday of due week (~day 211)
+    const babyFrom = baby ? Math.max(re + 30, weekNum(bd) * 7 - 6) : 246, babyTo = baby ? babyFrom + 34 : 245;
+    return PHASES.filter(p => baby || p.key !== 'baby').map(p => {
       const q = Object.assign({}, p);
       if (p.key === 'foundation') q.to = rs - 1;
       if (p.key === 'ramadan') { q.from = rs; q.to = re; }
@@ -51,9 +75,12 @@ const C = (() => {
       if (p.key === 'strength') q.to = babyFrom - 1;
       if (p.key === 'baby') { q.from = babyFrom; q.to = babyTo; }
       if (p.key === 'rebuild') q.from = babyTo + 1;
+      if (!baby && p.key === 'strength') q.focus = 'Heavier compounds (5–8 reps), accessories stay in hypertrophy ranges. Deload in week 25.';
+      if (!baby && p.key === 'rebuild') q.focus = 'Final fat-loss push, then Day-300 testing week (week 43).';
       return q;
     });
   }
+  const babyActive = s => !!(s.babyOn && s.babyDue && /^\d{4}-\d{2}-\d{2}$/.test(s.babyDue));
   function phaseFor(day, s) {
     if (day < 1) return { key: 'pre', name: 'Pre-start', from: -999, to: 0, rir: '3', setDelta: -1, setMult: 1, focus: 'Warm-up days before Day 1. Log freely — practice the routine.' };
     if (day > PROGRAM_DAYS) return { key: 'post', name: 'Beyond 300', from: 301, to: 9999, rir: '1–2', setDelta: 0, setMult: 1, focus: 'Maintenance and new goals.' };
@@ -63,7 +90,7 @@ const C = (() => {
     s = s || S();
     const day = dayNum(date, s), w = weekNum(day), ph = phaseFor(day, s), d = dow(date);
     const base = SCHEDULE[d];
-    const p = { date, day, week: w, phase: ph, dow: d, rt: base.rt, tm: base.tm, swim: base.swim, rest: !!base.rest, label: base.label, deload: DELOAD_WEEKS.includes(w), light: LIGHT_WEEKS.includes(w), tmOptional: false };
+    const p = { date, day, week: w, phase: ph, dow: d, rt: base.rt, tm: base.tm, swim: base.swim, rest: !!base.rest, label: base.label, deload: DELOAD_WEEKS.includes(w), light: babyActive(s) && LIGHT_WEEKS.includes(w), tmOptional: false };
     if (ph.key === 'baby') { p.rt = BABY_SCHEDULE[d] || null; p.swim = false; p.label = p.rt ? SESSION_NAMES[p.rt] + ' (45 min) + walk' : (p.rest ? base.label : 'Walk / recovery'); p.tmOptional = true; }
     if (ph.key === 'ramadan') p.tmOptional = true;
     return p;
@@ -94,7 +121,7 @@ const C = (() => {
     if (sl) for (const sp of s.supps) if (sl.data.taken && sl.data.taken[sp.id] === true) mg += +sp.caffeine || 0;
     return Math.round(mg);
   }
-  function mifflin(kg, s) { s = s || S(); return Math.round(10 * kg + 6.25 * s.height - 5 * s.age + (s.sex === 'female' ? -161 : 5)); }
+  function mifflin(kg, s) { s = s || S(); if (!(kg > 0) || !(s.height > 0) || !(s.age > 0)) return null; return Math.round(10 * kg + 6.25 * s.height - 5 * s.age + (s.sex === 'female' ? -161 : 5)); }
   function macroSplit(kcal, protein, fat) { return Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4)); }
 
   /* ---------- fortnightly cheat meal (calorie bank) ----------
@@ -362,7 +389,7 @@ const C = (() => {
     };
     memoKey = key; memoVal = out; return out;
   }
-  function badges() { const st = stats(); return BADGES.map(b => Object.assign({}, b, { on: !!b.test(st) })); }
+  function badges() { if (typeof AN !== 'undefined') return AN.achievements(); const st = stats(); return BADGES.map(b => Object.assign({}, b, { on: !!(b.test && b.test(st)) })); }
 
   /* ---------- weekly ---------- */
   function weekData(ws) {
@@ -444,7 +471,7 @@ const C = (() => {
     const ch = cheat(date);
     if (ch.on && ch.today) return 'Day ' + day + '. Cheat meal day — budget ' + ch.dayTarget.toLocaleString() + ' kcal for the whole day (' + ch.bank.toLocaleString() + ' banked). One great meal, not a whole day off. Protein still matters.';
     if (ch.on && ch.daysTo > 0 && ch.daysTo <= 3) msgs.push('Cheat meal in ' + ch.daysTo + ' day' + (ch.daysTo > 1 ? 's' : '') + ' — about ' + ch.mealBudget.toLocaleString() + ' kcal available for it if you stay on target until then.');
-    if (MILESTONE_DAYS.includes(day)) msgs.push('Day ' + day + '. Milestone day — ' + day + ' days of showing up. Look how far the trend has moved.');
+    if (MILESTONE_DAYS.includes(day)) { const a = badges().find(b => b.id === 'day' + day); msgs.push(a && a.on ? 'Day ' + day + '. Milestone earned — ' + a.name + '. Look how far the trend has moved.' : 'Day ' + day + '. Milestone day — it unlocks with 80% of days logged and 70% of workouts done. See My Transformation.'); }
     if (p.rest) msgs.push('Day ' + day + '. Rest day — and review day. Ten honest minutes on the weekly review sets up the next 6.');
     if (p.phase.key === 'baby') msgs.push('Day ' + day + '. New-baby phase: any session counts, maintenance calories are the plan. Family first, consistency second, nothing third.');
     if (p.deload) msgs.push('Day ' + day + '. Deload week — fewer sets, easy reps. Recovery is when the adaptation happens.');
@@ -473,7 +500,7 @@ const C = (() => {
 
   return { iso, today, parse, addDays, diff, dow, fmt, fmtLong, weekStart, range, S, saveS, DEFAULTS,
     cheat, isCheatDay, nextCheat, cheatBankUntil, kcalRange, cheatBase,
-    dayNum, weekNum, phases, phaseFor, planFor, templateFor,
+    dayNum, weekNum, phases, phaseFor, babyActive, installMode, planFor, templateFor,
     foods, foodTotals, waterMl, waterTarget, caffeine, mifflin, macroSplit,
     weights, avgIn, roll7, trendSeries, weightSummary, measures, latestMeasure,
     e1rm, workouts, workoutOn, rtDone, exHistory, lastPerf, bestBefore, sessionBest, volume, progressHint, fmtKg,

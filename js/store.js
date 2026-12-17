@@ -44,6 +44,7 @@ const Store = (() => {
     db = await openDB();
     const all = await tx('records', 'readonly', s => reqP(s.getAll()));
     all.forEach(r => mem.set(r.id, r));
+    try { if (!localStorage.getItem('f3-install')) localStorage.setItem('f3-install', all.length ? 'existing' : 'fresh'); } catch (e) {}
     for (const k of ['cfg', 'session', 'lastPull', 'lastSync']) {
       meta[k] = await tx('meta', 'readonly', s => reqP(s.get(k))) || null;
     }
@@ -216,6 +217,8 @@ const Store = (() => {
     return res;
   }
 
+  // A placeholder settings record auto-created by v1.0–v1.4 on first launch ({name} only). It must never overwrite real synced settings.
+  const isStub = r => r && r.kind === 'settings' && r.data && Object.keys(r.data).every(k => k === 'name' || k === '_t');
   function scheduleSync() { if (!isSignedIn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => sync(), 2500); }
 
   async function sync() {
@@ -224,7 +227,7 @@ const Store = (() => {
     try {
       const uid = userId();
       // 1) push dirty records in batches
-      const dirty = [...mem.values()].filter(r => r.dirty);
+      const dirty = [...mem.values()].filter(r => r.dirty && !isStub(r));
       for (let i = 0; i < dirty.length; i += 200) {
         const batch = dirty.slice(i, i + 200).map(r => ({ user_id: uid, id: r.id, kind: r.kind, date: r.date, data: r.data, updated_at: r.updated_at, deleted: r.deleted }));
         await rest('records?on_conflict=user_id,id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(batch) });
@@ -248,7 +251,7 @@ const Store = (() => {
         if (!rows || !rows.length) break;
         for (const row of rows) {
           const cur = mem.get(row.id);
-          if (!cur || (!cur.dirty && row.updated_at !== cur.updated_at) || (row.updated_at > cur.updated_at)) {
+          if (!cur || isStub(cur) || (!cur.dirty && row.updated_at !== cur.updated_at) || (row.updated_at > cur.updated_at)) {
             const r = { id: row.id, kind: row.kind, date: row.date, data: row.data || {}, updated_at: row.updated_at, deleted: row.deleted, dirty: false };
             mem.set(r.id, r); idx = null; changed++;
             await tx('records', 'readwrite', s => s.put(r));
